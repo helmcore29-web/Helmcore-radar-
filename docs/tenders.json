@@ -1,5 +1,33 @@
 [
   {
+    "id": "161de55286db85f8",
+    "source": "IS EVO",
+    "title": "Elektrická stanica ESt 110/22 kV Geča v Strategickom území Valaliky",
+    "url": "https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-zakaziek/detail/565297?cHash=42aa9cb35e41ad0d49361c5a3a797326",
+    "score": 95,
+    "estimated_value_eur": 5000000.0,
+    "location": "Geča / Valaliky",
+    "summary": "Elektrická stanica ESt 110/22 kV Geča v Strategickom území Valaliky, obstarávateľ Valaliky Industrial Park, s.r.o.",
+    "helmcore_advantage": "Vynikajúca pozícia v regióne (Košice okolie), vysoká odbornosť na silnoprúd, NN/VN rozvádzače a inžinierske siete.",
+    "risks": "Vysoká náročnosť na kapacity a bankové záruky.",
+    "deadline": "2026-09-21",
+    "found_at": "2026-12-01 15:45"
+  },
+  {
+    "id": "3fde6c8185f6d0a9",
+    "source": "IS EVO",
+    "title": "Stavebné úpravy SPŠe Košice - CEOVP_2",
+    "url": "https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-zakaziek/detail/566821?cHash=9aa5014416bd0e8a7da804ab5240c86d",
+    "score": 90,
+    "estimated_value_eur": 85000.0,
+    "location": "Košice",
+    "summary": "Stavebné úpravy SPŠe Košice - CEOVP_2, obstarávateľ Stredná priemyselná škola elektrotechnická, Komenského 44, Košice",
+    "helmcore_advantage": "Lokálna pôsobnosť v Košiciach, priamy súlad s elektroinštalačnou odbornosťou pre školy.",
+    "risks": "Koordinácia s ostatnými stavebnými profesiami.",
+    "deadline": "2026-10-12",
+    "found_at": "2026-12-01 15:45"
+  },
+  {
     "id": "90167015c9c43e03",
     "source": "eZakazky.sk",
     "title": "Inovácia scény Spišské divadlo – Technické zariadenia",
