@@ -1,5 +1,47 @@
 [
   {
+    "id": "541bf5d9afd98987",
+    "source": "IS EVO",
+    "title": "Obnova a zníženie energetickej náročnosti ZŠ Palešovo námestie 9, Spišské Podhradie",
+    "url": "https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-zakaziek/detail/536476?cHash=083f2c52213e9d79dbb5414b912c7635",
+    "score": 92,
+    "estimated_value_eur": 95000.0,
+    "location": "Prešovský kraj",
+    "summary": "Obnova a zníženie energetickej náročnosti ZŠ Palešovo námestie 9, Spišské Podhradie",
+    "helmcore_advantage": "Silná pozícia HelMcore v Prešovskom kraji, špecializácia na elektroinštalácie a revízie podľa Vyhl. 508/2009 Z.z.",
+    "risks": "Koordinácia s hlavným stavebným dodávateľom.",
+    "deadline": "2026-10-13",
+    "found_at": "2026-12-02 15:48"
+  },
+  {
+    "id": "937d5f27c28d2956",
+    "source": "IS EVO",
+    "title": "Od pasívneho k aktívnemu – výstavba objektu zariadenia podporovaného bývanie - stavebné práce",
+    "url": "https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-zakaziek/detail/564251?cHash=34581d387e657c6d256d363a53d5d936",
+    "score": 90,
+    "estimated_value_eur": 120000.0,
+    "location": "Prešovský kraj",
+    "summary": "Od pasívneho k aktívnemu – výstavba objektu zariadenia podporovaného bývania",
+    "helmcore_advantage": "Kompletné dodávky silnoprúdu a slaboprúdu pre sociálne zariadenia v regióne.",
+    "risks": "Dodržanie štandardov pre podporované bývanie.",
+    "deadline": "2026-09-28",
+    "found_at": "2026-12-02 15:48"
+  },
+  {
+    "id": "c4b0776ab6c83365",
+    "source": "IS EVO",
+    "title": "Zníženie energetickej náročnosti budovy ZŠ J. Švermu Humenné",
+    "url": "https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-zakaziek/detail/562980?cHash=324b2c6b609c0a7d7506c1431d67dae3",
+    "score": 89,
+    "estimated_value_eur": 110000.0,
+    "location": "Prešovský kraj",
+    "summary": "Zníženie energetickej náročnosti budovy ZŠ J. Švermu Humenné",
+    "helmcore_advantage": "Skúsenosti s elektroinštaláciami v školských budovách a silnoprúde v Prešovskom kraji, priama dostupnosť z Košíc.",
+    "risks": "Prísne dodržiavanie harmonogramu počas prevádzky školy.",
+    "deadline": "2026-11-05",
+    "found_at": "2026-12-02 15:48"
+  },
+  {
     "id": "161de55286db85f8",
     "source": "IS EVO",
     "title": "Elektrická stanica ESt 110/22 kV Geča v Strategickom území Valaliky",
