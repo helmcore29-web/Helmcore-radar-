@@ -13,13 +13,13 @@ from pydantic import BaseModel, Field
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-# --- NASTAVENIA PRE HELMCORE S.R.O. (VERZIA V5 - SUPABASE CRM + AI X-RAY) ---
+# --- NASTAVENIA PRE HELMCORE S.R.O. (V5 FINAL - AUTO MODEL DISCOVERY) ---
 MIN_VALUE_EUR = 5000.0
-MAX_AGE_DAYS = 21  # Maže iba nedotknuté ('new'/'ignored') ponuky po 21 dňoch; rozpracované nikdy nemaže
+MAX_AGE_DAYS = 21
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
-SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
-SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
+SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
+SUPABASE_SERVICE_KEY = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
@@ -103,12 +103,12 @@ class SingleEvaluation(BaseModel):
     tags: list[str] = Field(description="Štítky z: ROZVÁDZAČE, ELEKTRO / NN, PRÍPOJKY, BLESKOZVOD / HVI, EPS / HSP, CBS, AJAX / EZS, CCTV / VTO, FTV, OPTIKA / ŠKS, SMART / DALI, REVÍZIE, SUBDODÁVKA")
     estimated_value_eur: float
     location: str
-    partner_name: str = Field(description="Názov obstarávateľa alebo pri subdodávke presný názov víťaznej stavebnej firmy / investora")
+    partner_name: str = Field(description="Názov obstarávateľa alebo víťaznej stavebnej firmy / investora")
     summary: str
     helmcore_advantage: str
-    red_flags: list[str] = Field(description="Výkričníky/riziká: napr. VN 22kV, Vyžaduje ISO, Vysoká zábezpeka, Krátky termín, alebo prázdny zoznam")
+    red_flags: list[str] = Field(description="Výkričníky/riziká alebo prázdny zoznam")
     deadline_text: str
-    deadline_iso: str = Field(description="Dátum uzávierky vo formáte YYYY-MM-DD alebo prázdny reťazec")
+    deadline_iso: str = Field(description="Dátum uzávierky YYYY-MM-DD alebo prázdny reťazec")
 
 
 class BatchEvaluation(BaseModel):
@@ -129,7 +129,7 @@ def sb_headers(prefer: str = "") -> dict:
 
 def load_seen_ids() -> set:
     if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
-        raise RuntimeError("Chýba SUPABASE_URL alebo SUPABASE_SERVICE_ROLE_KEY v premenných prostredia!")
+        raise RuntimeError("Chýba SUPABASE_URL alebo SUPABASE_SERVICE_ROLE_KEY v GitHub Secrets!")
     seen = set()
     for table in ("radar_seen_ids", "radar_tenders"):
         resp = requests.get(
@@ -140,6 +140,8 @@ def load_seen_ids() -> set:
         if resp.status_code == 200:
             for row in resp.json():
                 seen.add(row["id"])
+        else:
+            print(f"⚠️ Upozornenie pri čítaní {table} ({resp.status_code}): {resp.text[:180]}")
     return seen
 
 
@@ -147,17 +149,19 @@ def save_seen_ids_batch(new_ids: list[str]):
     if not new_ids:
         return
     payload = [{"id": tid} for tid in new_ids]
-    requests.post(
+    resp = requests.post(
         f"{SUPABASE_URL}/rest/v1/radar_seen_ids?on_conflict=id",
         headers=sb_headers("resolution=ignore-duplicates,return=minimal"),
         json=payload,
         timeout=20
     )
+    if resp.status_code not in (200, 201, 204):
+        print(f"⚠️ Chyba zápisu seen_ids ({resp.status_code}): {resp.text[:180]}")
 
 
-def insert_tenders_to_supabase(records: list[dict]):
+def insert_tenders_to_supabase(records: list[dict]) -> bool:
     if not records:
-        return
+        return True
     resp = requests.post(
         f"{SUPABASE_URL}/rest/v1/radar_tenders?on_conflict=id",
         headers=sb_headers("resolution=ignore-duplicates,return=minimal"),
@@ -165,34 +169,75 @@ def insert_tenders_to_supabase(records: list[dict]):
         timeout=25
     )
     if resp.status_code not in (200, 201, 204):
-        print(f"⚠️ Chyba zápisu do Supabase ({resp.status_code}): {resp.text[:250]}")
-    else:
-        print(f"✅ Do Supabase uložených {len(records)} nových príležitostí.")
+        print(f"❌ Chyba zápisu do Supabase ({resp.status_code}): {resp.text[:300]}")
+        return False
+    print(f"✅ Do Supabase úspešne uložených {len(records)} nových príležitostí.")
+    return True
 
 
 def cleanup_expired_tenders():
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        return
     today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=MAX_AGE_DAYS)).isoformat()
-
-    # 1. Zmaž ponuky po uzávierke IBA ak sú v stave 'new' alebo 'ignored' (rozpracované ostávajú!)
-    requests.delete(
-        f"{SUPABASE_URL}/rest/v1/radar_tenders?status=in.(new,ignored)&deadline_iso=lt.{today_iso}",
-        headers=sb_headers(),
-        timeout=15
-    )
-    # 2. Zmaž staré ponuky bez pohybu ('new'/'ignored') staršie ako MAX_AGE_DAYS
-    requests.delete(
-        f"{SUPABASE_URL}/rest/v1/radar_tenders?status=in.(new,ignored)&found_at=lt.{cutoff_iso}",
-        headers=sb_headers(),
-        timeout=15
-    )
-    # 3. Udržuj tabuľku seen_ids čistú (posledných 90 dní)
     seen_cutoff = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
-    requests.delete(
-        f"{SUPABASE_URL}/rest/v1/radar_seen_ids?seen_at=lt.{seen_cutoff}",
-        headers=sb_headers(),
-        timeout=15
-    )
+
+    try:
+        requests.delete(
+            f"{SUPABASE_URL}/rest/v1/radar_tenders?status=in.(new,ignored)&deadline_iso=lt.{today_iso}",
+            headers=sb_headers(),
+            timeout=15
+        )
+        requests.delete(
+            f"{SUPABASE_URL}/rest/v1/radar_tenders?status=in.(new,ignored)&found_at=lt.{cutoff_iso}",
+            headers=sb_headers(),
+            timeout=15
+        )
+        requests.delete(
+            f"{SUPABASE_URL}/rest/v1/radar_seen_ids?seen_at=lt.{seen_cutoff}",
+            headers=sb_headers(),
+            timeout=15
+        )
+    except Exception as e:
+        print(f"⚠️ Upozornenie pri čistení starých záznamov: {e}")
+
+
+# --- AUTOMATICKÁ DETEKCIA DOSTUPNÝCH GEMINI MODELOV (0% ŠANCA NA 404) ---
+def discover_working_gemini_models(client: genai.Client) -> list[str]:
+    preferred_order = [
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-3.1-pro-preview",
+        "gemini-flash-latest",
+        "gemini-2.5-flash",
+    ]
+    available = []
+    try:
+        for m in client.models.list():
+            name = (getattr(m, "name", "") or "").replace("models/", "")
+            actions = getattr(m, "supported_actions", None) or []
+            if "gemini" not in name.lower():
+                continue
+            if any(bad in name.lower() for bad in ["embedding", "imagen", "veo", "tts", "audio", "vision"]):
+                continue
+            if actions and "generateContent" not in actions:
+                continue
+            available.append(name)
+    except Exception as e:
+        print(f"⚠️ Nepodarilo sa načítať zoznam modelov ({e}), použijem predvolené poradie.")
+        return preferred_order
+
+    ordered = [m for m in preferred_order if m in available]
+    for m in available:
+        if "flash" in m.lower() and m not in ordered:
+            ordered.append(m)
+    for m in available:
+        if "pro" in m.lower() and m not in ordered:
+            ordered.append(m)
+
+    final_list = ordered[:4] if ordered else preferred_order
+    print(f"🤖 Aktívne AI modely pre tento API kľúč: {final_list}")
+    return final_list
 
 
 # --- POMOCNÉ FUNKCIE ---
@@ -303,7 +348,6 @@ def fetch_dynamic_portals_playwright() -> list:
             context = browser.new_context(user_agent=HEADERS["User-Agent"], ignore_https_errors=True)
             page = context.new_page()
 
-            # A) JOSEPHINE
             try:
                 page.goto("https://josephine.proebiz.com/sk/public-tenders/all", timeout=25000, wait_until="domcontentloaded")
                 page.wait_for_timeout(3500)
@@ -326,7 +370,6 @@ def fetch_dynamic_portals_playwright() -> list:
             except Exception as e:
                 print(f"   Upozornenie JOSEPHINE: {e}")
 
-            # B) EKS Elektronické trhovisko (dynamicky renderované zákazky filtrované na elektro/Východ)
             try:
                 page.goto("https://www.eks.sk/VerejneZakazky", timeout=25000, wait_until="domcontentloaded")
                 page.wait_for_timeout(3500)
@@ -352,7 +395,6 @@ def fetch_dynamic_portals_playwright() -> list:
             except Exception as e:
                 print(f"   Upozornenie EKS: {e}")
 
-            # C) eZakazky + TenderArena + Tendernet
             extra_portals = [
                 ("eZakazky.sk", "https://www.ezakazky.sk/", "https://www.ezakazky.sk/"),
                 ("TenderArena", "https://www.tenderarena.sk/zakazky", "https://www.tenderarena.sk/"),
@@ -434,7 +476,6 @@ def fetch_crz_b2b_subcontracts() -> list:
                         continue
                     seen.add(full_url)
                     subject = link_el.get_text(" ", strip=True)[:150]
-                    # V CRZ stĺpce zvyčajne obsahujú: Dátum | Názov | Suma | Dodávateľ | Objednávateľ
                     supplier_hint = cols[3] if len(cols) > 3 else ""
                     customer_hint = cols[4] if len(cols) > 4 else ""
                     results.append({
@@ -532,13 +573,13 @@ def enrich_detail_text(item: dict) -> str:
             soup = BeautifulSoup(resp.text, "html.parser")
             for tag in soup(["script", "style", "nav", "footer", "header"]):
                 tag.decompose()
-            return soup.get_text(" ", strip=True)[:3200]
+            return soup.get_text(" ", strip=True)[:3000]
     except Exception:
         pass
     return item["raw_text"]
 
 
-# --- VYHODNOCOVANIE (GEMINI 2.5 AI X-RAY + ZÁLOŽNÝ LOKÁLNY FILTER) ---
+# --- VYHODNOCOVANIE (AI X-RAY + ZÁLOŽNÝ LOKÁLNY FILTER) ---
 def infer_local_tags(text: str, source: str) -> list[str]:
     t = text.lower()
     tags = []
@@ -616,7 +657,7 @@ def smart_local_evaluation(batch: list[dict]) -> list[SingleEvaluation]:
     return evals
 
 
-def evaluate_batch_with_gemini(client: genai.Client, batch: list[dict]) -> list[SingleEvaluation]:
+def evaluate_batch_with_gemini(client: genai.Client, models_to_try: list[str], batch: list[dict]) -> list[SingleEvaluation]:
     system_prompt = """
     Si hlavný technický a obchodný analytik pre elektroinštalačnú firmu HelMcore s.r.o. (Košice, IČO 57475393, platca DPH).
     Kapacity HelMcore: § 23 vyhl. 508/2009 Z.z., oprávnenie VTZ E2/A, registrácia EVO, vlastná výroba NN rozvádzačov s kusovou skúškou,
@@ -628,10 +669,10 @@ def evaluate_batch_with_gemini(client: genai.Client, batch: list[dict]) -> list[
     2. ODPAD: Nákup komoditnej elektriny/plynu, autá, kosenie, potraviny, kancelárske potreby, bežné opravy výtlkov bez osvetlenia -> is_relevant = false.
     3. SKÓRE A TYP:
        - PRIAMA_ZAKAZKA (skóre 85-99): Priame zákazky na elektro, rozvádzače, bleskozvody, EPS/HSP/CBS, EZS/CCTV, FTV, optiku, verejné osvetlenie.
-       - SUBDODAVKA_B2B (skóre 75-88): Čerstvo podpísané zmluvy v CRZ alebo veľké stavebné zákazky budov/hál/škôl v KE/PO kraji. Do poľa partner_name VŽDY vytiahni presný názov víťaznej stavebnej firmy (Dodávateľa), ktorú má HelMcore osloviť so subdodávkou elektročastí!
-       - SUKROMNY_INVESTOR (skóre 74-86): Nové haly, FTV parky a developerské projekty z EIA. Do partner_name vytiahni názov investora/navrhovateľa.
-    4. RED FLAGS (výkričníky): Upozorni v poli red_flags, ak text spomína VN 22 kV / trafostanicu (HelMcore má E2/A do 1000 V), požiadavku na ISO 9001/14001, vysokú finančnú zábezpeku alebo extrémne krátky termín dodania.
-    5. DEADLINE: Ak nájdeš dátum lehoty na predkladanie ponúk, vráť ho v deadline_text (napr. '18.12.2026 10:00') aj v deadline_iso ('2026-12-18'). Pri CRZ/EIA nechaj deadline_iso prázdne ''.
+       - SUBDODAVKA_B2B (skóre 75-88): Čerstvo podpísané zmluvy v CRZ alebo veľké stavebné zákazky budov/hál/škôl v KE/PO kraji. Do partner_name vytiahni presný názov víťaznej stavebnej firmy (Dodávateľa).
+       - SUKROMNY_INVESTOR (skóre 74-86): Nové haly, FTV parky a developerské projekty z EIA. Do partner_name vytiahni názov investora.
+    4. RED FLAGS: Upozorni v red_flags, ak text spomína VN 22 kV / trafostanicu, požiadavku na ISO 9001/14001, vysokú finančnú zábezpeku alebo extrémne krátky termín dodania.
+    5. DEADLINE: Ak nájdeš dátum uzávierky, vráť ho v deadline_text (napr. '18.12.2026 10:00') aj v deadline_iso ('2026-12-18'). Pri CRZ/EIA nechaj deadline_iso ''.
     """
 
     entries = [
@@ -640,12 +681,6 @@ def evaluate_batch_with_gemini(client: genai.Client, batch: list[dict]) -> list[
     ]
     user_prompt = "Vyhodnoť tieto príležitosti pre HelMcore s.r.o.:\n\n" + "\n---\n".join(entries)
 
- models_to_try = [
-        "gemini-3-flash-preview",
-        "gemini-3.1-flash-lite-preview",
-        "gemini-3.1-pro-preview",
-        "gemini-flash-latest"
-    ]
     for attempt, model_name in enumerate(models_to_try):
         try:
             response = client.models.generate_content(
@@ -663,19 +698,23 @@ def evaluate_batch_with_gemini(client: genai.Client, batch: list[dict]) -> list[
             return parsed.items
         except Exception as e:
             err_str = str(e)
-            print(f"⚠️ Pokus {attempt + 1}/{len(models_to_try)} ({model_name}) zlyhal: {err_str[:140]}")
-            time.sleep(3)
+            print(f"⚠️ Pokus {attempt + 1}/{len(models_to_try)} ({model_name}) zlyhal: {err_str[:150]}")
+            if "429" in err_str or "503" in err_str:
+                time.sleep(5)
+            else:
+                time.sleep(1)
 
     return smart_local_evaluation(batch)
 
 
 def main():
-    print("=== HELMCORE RADAR V5 (SUPABASE CRM + SUBDODÁVKY + AI X-RAY) ===")
+    print("=== HELMCORE RADAR V5 FINAL (AUTO-MODEL + SUPABASE CRM) ===")
     cleanup_expired_tenders()
     seen_ids = load_seen_ids()
     print(f"V databáze evidovaných {len(seen_ids)} predošlých záznamov.")
 
     client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
+    working_models = discover_working_gemini_models(client) if client else []
 
     sources_lists = [
         fetch_uvo_evo()[:45],
@@ -714,7 +753,11 @@ def main():
 
     for start in range(0, len(to_analyze), 20):
         batch = to_analyze[start:start + 20]
-        evals = evaluate_batch_with_gemini(client, batch) if client else smart_local_evaluation(batch)
+        if client and working_models:
+            evals = evaluate_batch_with_gemini(client, working_models, batch)
+        else:
+            evals = smart_local_evaluation(batch)
+
         for ev in evals:
             if 0 <= ev.index < len(batch) and ev.is_relevant and ev.score >= 72:
                 if 0 < ev.estimated_value_eur < MIN_VALUE_EUR:
@@ -729,7 +772,7 @@ def main():
                     "score": ev.score,
                     "tags": ev.tags or ["ELEKTRO / NN"],
                     "estimated_value_eur": ev.estimated_value_eur,
-                    "location": ev.location,
+                    "location": item.get("location_override") or ev.location,
                     "partner_name": ev.partner_name,
                     "summary": ev.summary,
                     "helmcore_advantage": ev.helmcore_advantage,
@@ -739,9 +782,12 @@ def main():
                     "status": "new"
                 })
 
-    insert_tenders_to_supabase(new_records)
-    save_seen_ids_batch(processed_ids)
-    print(f"🏁 Hotovo. Schválených {len(new_records)} z {len(to_analyze)} analyzovaných kandidátov.")
+    saved_ok = insert_tenders_to_supabase(new_records)
+    if saved_ok:
+        save_seen_ids_batch(processed_ids)
+        print(f"🏁 Hotovo! Schválených a uložených {len(new_records)} z {len(to_analyze)} analyzovaných kandidátov.")
+    else:
+        raise RuntimeError("Zápis do Supabase zlyhal! Skontroluj SQL GRANT práva a SUPABASE_SERVICE_ROLE_KEY.")
 
 
 if __name__ == "__main__":
