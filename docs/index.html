@@ -3,252 +3,660 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HelMcore s.r.o. | Tender Radar</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#09090b" />
+  <title>HelMcore Radar V5</title>
+  <link rel="icon" type="image/webp" href="logo.png.webp" />
+  <link rel="apple-touch-icon" href="logo.png.webp" />
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: rgba(30, 41, 59, 0.92);
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #f59e0b;
-      --green: #10b981;
+      --bg: #09090b;
+      --card: #121216;
+      --card-hover: #18181e;
+      --border: #262630;
+      --gold: #d4af37;
+      --gold-bright: #f3cc56;
+      --gold-dim: rgba(212, 175, 55, 0.14);
+      --text: #f4f4f6;
+      --muted: #9ca3af;
+      --red: #ef4444;
+      --blue: #38bdf8;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-
     body {
-      background-color: var(--bg);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      line-height: 1.5;
-      padding: 16px;
+      line-height: 1.45;
       min-height: 100vh;
-      position: relative;
     }
 
-    body::before {
-      content: "";
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      width: 75vw;
-      max-width: 420px;
-      height: 75vw;
-      max-height: 420px;
-      background: url('logo.png') no-repeat center center;
-      background-size: contain;
-      opacity: 0.08;
-      pointer-events: none;
-      z-index: 0;
-    }
-
-    .container {
-      max-width: 820px;
-      margin: 0 auto;
-      position: relative;
-      z-index: 1;
-    }
-
-    header {
-      margin-bottom: 18px;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 14px;
-    }
-
-    .brand-row {
+    /* PRIHLASOVACIA BRÁNA */
+    #auth-screen {
+      min-height: 100vh;
       display: flex;
       align-items: center;
-      gap: 14px;
-      margin-bottom: 8px;
+      justify-content: center;
+      padding: 20px;
     }
-
-    .brand-logo {
-      width: 52px;
-      height: 52px;
+    .auth-box {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card);
+      border: 1px solid var(--gold);
+      border-radius: 14px;
+      padding: 32px 26px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+      text-align: center;
+    }
+    .auth-box img {
+      height: 76px;
+      width: auto;
       object-fit: contain;
-      flex-shrink: 0;
+      margin-bottom: 14px;
+    }
+    .auth-box h1 {
+      font-size: 1.3rem;
+      color: var(--gold);
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+    .auth-box p {
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-bottom: 22px;
+    }
+    .input-field {
+      width: 100%;
+      padding: 12px 14px;
+      margin-bottom: 12px;
       border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0d0d10;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .input-field:focus {
+      outline: none;
+      border-color: var(--gold);
+    }
+    .btn-gold {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--gold), var(--gold-bright));
+      color: #09090b;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .btn-gold:hover { opacity: 0.93; }
+    #auth-msg {
+      margin-top: 12px;
+      font-size: 0.85rem;
+      color: var(--red);
     }
 
-    h1 { font-size: 1.35rem; font-weight: 700; line-height: 1.25; }
-    h1 span { color: var(--accent); }
-    .subtitle { font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
-    .counter { font-size: 0.85rem; color: var(--accent); font-weight: 600; }
+    /* HLAVNÝ CRM PANEL */
+    #app-screen {
+      display: none;
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 18px 16px 60px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand img {
+      height: 46px;
+      width: auto;
+      object-fit: contain;
+    }
+    .brand-title {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--gold);
+      letter-spacing: 0.4px;
+    }
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .btn-outline {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 13px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .btn-outline:hover { border-color: var(--gold); color: var(--gold); }
 
+    /* ŠTATISTIKY */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi-val {
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: var(--gold);
+    }
+    .kpi-lbl {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    /* FILTRE A HĽADANIE */
     .controls {
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
       margin-bottom: 18px;
+      align-items: center;
     }
-
-    input, select {
-      background: #1e293b;
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 0.95rem;
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
       flex: 1;
-      min-width: 200px;
     }
-
-    input:focus, select:focus { outline: none; border-color: var(--accent); }
-
-    .card {
+    .tab-btn {
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+      border-color: var(--gold);
+    }
+    .search-input {
       background: var(--card);
       border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 13px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      min-width: 240px;
+    }
+    .search-input:focus { outline: none; border-color: var(--gold); }
+
+    /* KARTY ZÁKAZIEK */
+    .tender-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .tender-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--gold);
       border-radius: 12px;
       padding: 16px;
-      margin-bottom: 14px;
-      backdrop-filter: blur(4px);
+      transition: background 0.15s;
     }
+    .tender-card.b2b { border-left-color: var(--blue); }
+    .tender-card:hover { background: var(--card-hover); }
 
-    .card-top {
+    .card-head {
       display: flex;
+      flex-wrap: wrap;
       justify-content: space-between;
-      align-items: center;
       gap: 8px;
       margin-bottom: 10px;
-      font-size: 0.8rem;
-      color: var(--muted);
+      align-items: center;
     }
-
-    .source-badge { font-weight: 700; color: var(--text); }
-
-    .score-badge {
-      border: 1px solid var(--green);
-      color: var(--green);
-      padding: 2px 10px;
-      border-radius: 999px;
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .badge {
+      font-size: 0.74rem;
       font-weight: 700;
-      white-space: nowrap;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #1f1f27;
+      color: var(--text);
     }
-
-    .card-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 10px; color: #fff; }
-    .meta { font-size: 0.88rem; margin-bottom: 10px; display: grid; gap: 4px; }
-
-    .summary {
-      font-size: 0.9rem;
-      color: #cbd5e1;
-      margin-bottom: 12px;
-      padding-top: 8px;
-      border-top: 1px solid rgba(51, 65, 85, 0.6);
+    .badge-score {
+      background: var(--gold);
+      color: #09090b;
     }
-
-    .pros-cons { font-size: 0.86rem; display: grid; gap: 6px; margin-bottom: 14px; }
-
-    .btn {
-      display: inline-block;
-      background: #7f1d1d;
-      color: #fff;
+    .badge-b2b {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--blue);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    .tender-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .tender-title a {
+      color: var(--text);
       text-decoration: none;
-      padding: 10px 16px;
-      border-radius: 8px;
+    }
+    .tender-title a:hover { color: var(--gold-bright); text-decoration: underline; }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.85rem;
+      color: #d1d5db;
+      margin-bottom: 10px;
+    }
+    .partner-highlight {
+      color: var(--gold-bright);
+      font-weight: 700;
+    }
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .tech-tag {
+      font-size: 0.72rem;
       font-weight: 600;
-      font-size: 0.9rem;
-      text-align: center;
-      width: 100%;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: var(--gold-dim);
+      color: var(--gold-bright);
+      border: 1px solid rgba(212, 175, 55, 0.3);
+    }
+    .flag-tag {
+      font-size: 0.73rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+    .summary-txt {
+      font-size: 0.88rem;
+      color: #d4d4d8;
+      margin-bottom: 6px;
+    }
+    .adv-txt {
+      font-size: 0.83rem;
+      color: #86efac;
+      margin-bottom: 12px;
     }
 
-    .btn:hover { background: #991b1b; }
-    .empty { text-align: center; color: var(--muted); padding: 30px 0; }
+    /* SPODNÁ CRM LIŠTA */
+    .crm-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .status-select {
+      background: #0d0d10;
+      color: var(--gold-bright);
+      border: 1px solid var(--gold);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .note-input {
+      flex: 1;
+      min-width: 190px;
+      background: #0d0d10;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 0.84rem;
+    }
+    .note-input:focus { outline: none; border-color: var(--gold); }
+    .btn-save-note {
+      background: #1f1f28;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    .btn-save-note:hover { border-color: var(--gold); color: var(--gold); }
+    .empty-state {
+      text-align: center;
+      padding: 45px 20px;
+      color: var(--muted);
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="brand-row">
-        <img src="logo.png" alt="HelMcore" class="brand-logo" onerror="this.style.display='none'">
-        <h1><span>HelMcore</span> s.r.o. – Tender Radar</h1>
+
+  <!-- PRIHLÁSENIE -->
+  <div id="auth-screen">
+    <div class="auth-box">
+      <img src="logo.png.webp" alt="HelMcore" />
+      <h1>HELMCORE RADAR V5</h1>
+      <p>Súkromný obchodný a subdodávateľský terminál</p>
+      <form id="login-form">
+        <input type="email" id="email" class="input-field" value="helmcore.29@gmail.com" required />
+        <input type="password" id="password" class="input-field" placeholder="Heslo k admin účtu" required />
+        <button type="submit" class="btn-gold">Prihlásiť sa</button>
+      </form>
+      <div id="auth-msg"></div>
+    </div>
+  </div>
+
+  <!-- HLAVNÁ APLIKÁCIA -->
+  <div id="app-screen">
+    <header class="topbar">
+      <div class="brand">
+        <img src="logo.png.webp" alt="HelMcore" />
+        <div>
+          <div class="brand-title">HELMCORE RADAR V5</div>
+          <div class="brand-sub" id="last-sync">Načítavam zákazky zo Supabase...</div>
+        </div>
       </div>
-      <div class="subtitle">Filter: Východné Slovensko (KE/PO kraj) | Nad 5 000 € bez DPH | Všetky SK portály</div>
-      <div class="counter" id="counter">Načítavam zákazky...</div>
+      <div class="top-actions">
+        <button class="btn-outline" onclick="loadTenders()">↻ Obnoviť</button>
+        <button class="btn-outline" onclick="logout()">Odhlásiť</button>
+      </div>
     </header>
 
-    <div class="controls">
-      <input type="text" id="searchInput" placeholder="Hľadať (napr. Prešov, rozvádzač, EPS, blesk)..." />
-      <select id="sourceFilter">
-        <option value="ALL">Všetky zdroje</option>
-      </select>
-    </div>
+    <section class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-val" id="kpi-new">0</div><div class="kpi-lbl">Nové na preverenie</div></div>
+      <div class="kpi-card"><div class="kpi-val" id="kpi-b2b">0</div><div class="kpi-lbl">Subdodávky B2B / EIA</div></div>
+      <div class="kpi-card"><div class="kpi-val" id="kpi-work">0</div><div class="kpi-lbl">Obhliadka / Naceňujem</div></div>
+      <div class="kpi-card"><div class="kpi-val" id="kpi-sub">0</div><div class="kpi-lbl">Podané / Vyhraté</div></div>
+    </section>
 
-    <div id="list"></div>
+    <section class="controls">
+      <div class="tabs">
+        <button class="tab-btn active" data-filter="active">Aktívne</button>
+        <button class="tab-btn" data-filter="new">Nové</button>
+        <button class="tab-btn" data-filter="b2b">Subdodávky B2B</button>
+        <button class="tab-btn" data-filter="working">Rozpracované</button>
+        <button class="tab-btn" data-filter="submitted">Podané / Vyhraté</button>
+        <button class="tab-btn" data-filter="ignored">Ignorované</button>
+      </div>
+      <input type="search" id="search-box" class="search-input" placeholder="Hľadať mesto, rozvádzač, EPS, firmu..." />
+    </section>
+
+    <main id="tender-container" class="tender-list"></main>
   </div>
 
   <script>
+    // === KONFIGURÁCIA SUPABASE ===
+    const SUPABASE_URL = "https://jjelnisgvhvrpmjwrkvg.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_0icBVPmygHxCt7MZLvZMWQ_vxXLVtxT";
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let allTenders = [];
+    let currentFilter = "active";
+
+    function esc(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
     function formatEur(val) {
-      if (!val || val <= 0) return "Neuvedená (odhad > 5 000 €)";
-      return Number(val).toLocaleString("sk-SK") + " € bez DPH";
+      const n = Number(val || 0);
+      if (!n || n <= 0) return "Cena v súťažných podkladoch";
+      return n.toLocaleString("sk-SK", { maximumFractionDigits: 0 }) + " € bez DPH";
     }
 
-    function populateSources(data) {
-      const sel = document.getElementById("sourceFilter");
-      const current = sel.value;
-      const sources = Array.from(new Set(data.map(t => t.source).filter(Boolean)));
-      sel.innerHTML = `<option value="ALL">Všetky zdroje (${data.length})</option>` +
-        sources.map(s => `<option value="${s}">Len ${s}</option>`).join("");
-      if (sources.includes(current)) sel.value = current;
+    function formatCountdown(isoDate, textFallback) {
+      if (!isoDate) return esc(textFallback || "Otvorené");
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const target = new Date(isoDate + "T00:00:00");
+      const diffDays = Math.round((target - today) / 86400000);
+      if (diffDays < 0) return `${esc(textFallback)} (Po termíne)`;
+      if (diffDays === 0) return `🔥 DNES (${esc(textFallback)})`;
+      if (diffDays <= 3) return `⚡ o ${diffDays} dni (${esc(textFallback)})`;
+      return `o ${diffDays} dní (${esc(textFallback)})`;
     }
 
-    function render() {
-      const q = document.getElementById("searchInput").value.toLowerCase().trim();
-      const src = document.getElementById("sourceFilter").value;
-      const list = document.getElementById("list");
+    async function checkSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) {
+        document.getElementById("auth-screen").style.display = "none";
+        document.getElementById("app-screen").style.display = "block";
+        loadTenders();
+      } else {
+        document.getElementById("auth-screen").style.display = "flex";
+        document.getElementById("app-screen").style.display = "none";
+      }
+    }
 
-      const filtered = allTenders.filter(t => {
-        if (src !== "ALL" && t.source !== src) return false;
-        if (!q) return true;
-        const hay = `${t.title} ${t.location} ${t.summary} ${t.source}`.toLowerCase();
-        return hay.includes(q);
-      });
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById("auth-msg");
+      msg.textContent = "Overujem prístup...";
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        msg.textContent = "Chyba prihlásenia: " + error.message;
+      } else {
+        msg.textContent = "";
+        checkSession();
+      }
+    });
 
-      document.getElementById("counter").textContent = `Zobrazených: ${filtered.length} zákaziek`;
+    async function logout() {
+      await sb.auth.signOut();
+      checkSession();
+    }
 
-      if (!filtered.length) {
-        list.innerHTML = `<div class="empty">Žiadne zákazky nezodpovedajú zvolenému filtru.</div>`;
+    async function loadTenders() {
+      document.getElementById("last-sync").textContent = "Aktualizujem zo Supabase...";
+      const { data, error } = await sb
+        .from("radar_tenders")
+        .select("*")
+        .order("found_at", { ascending: false })
+        .limit(300);
+
+      if (error) {
+        document.getElementById("last-sync").textContent = "Chyba načítania: " + error.message;
         return;
       }
 
-      list.innerHTML = filtered.map(t => `
-        <div class="card">
-          <div class="card-top">
-            <div><span class="source-badge">${t.source}</span> &nbsp;|&nbsp; Pridané: ${t.found_at || "-"}</div>
-            <div class="score-badge">Zhoda ${t.score} %</div>
-          </div>
-          <div class="card-title">${t.title}</div>
-          <div class="meta">
-            <div>📍 Lokalita: <strong>${t.location}</strong></div>
-            <div>💶 Hodnota: <strong>${formatEur(t.estimated_value_eur)}</strong></div>
-            <div>⏳ Termín: <strong>${t.deadline || "Podľa portálu"}</strong></div>
-          </div>
-          <div class="summary">${t.summary}</div>
-          <div class="pros-cons">
-            <div>✅ <strong>Výhoda:</strong> ${t.helmcore_advantage}</div>
-            <div>⚠️ <strong>Riziká:</strong> ${t.risks}</div>
-          </div>
-          <a href="${t.url}" target="_blank" rel="noopener" class="btn">Otvoriť podklady na portáli →</a>
-        </div>
-      `).join("");
+      allTenders = data || [];
+      updateKPIs();
+      renderList();
+      document.getElementById("last-sync").textContent =
+        `Načítaných ${allTenders.length} príležitostí • Východné Slovensko`;
     }
 
-    fetch("tenders.json?v=" + Date.now())
-      .then(r => r.json())
-      .then(data => {
-        allTenders = data.filter(item => item.source !== "Daibau.sk");
-        populateSources(allTenders);
-        render();
-      })
-      .catch(() => {
-        document.getElementById("counter").textContent = "Chyba načítania dát.";
+    function updateKPIs() {
+      const active = allTenders.filter(t => t.status !== "ignored");
+      document.getElementById("kpi-new").textContent = allTenders.filter(t => t.status === "new").length;
+      document.getElementById("kpi-b2b").textContent = active.filter(t =>
+        t.opportunity_type === "SUBDODAVKA_B2B" || t.opportunity_type === "SUKROMNY_INVESTOR"
+      ).length;
+      document.getElementById("kpi-work").textContent = allTenders.filter(t =>
+        t.status === "inspection" || t.status === "pricing"
+      ).length;
+      document.getElementById("kpi-sub").textContent = allTenders.filter(t =>
+        t.status === "submitted" || t.status === "won"
+      ).length;
+    }
+
+    function renderList() {
+      const q = document.getElementById("search-box").value.trim().toLowerCase();
+      const container = document.getElementById("tender-container");
+
+      const filtered = allTenders.filter(t => {
+        if (currentFilter === "active" && t.status === "ignored") return false;
+        if (currentFilter === "new" && t.status !== "new") return false;
+        if (currentFilter === "b2b" && (t.status === "ignored" || t.opportunity_type === "PRIAMA_ZAKAZKA")) return false;
+        if (currentFilter === "working" && !["inspection", "pricing"].includes(t.status)) return false;
+        if (currentFilter === "submitted" && !["submitted", "won"].includes(t.status)) return false;
+        if (currentFilter === "ignored" && t.status !== "ignored") return false;
+
+        if (q) {
+          const hay = [
+            t.title, t.location, t.partner_name, t.source, t.summary, t.notes,
+            ...(t.tags || [])
+          ].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
       });
 
-    document.getElementById("searchInput").addEventListener("input", render);
-    document.getElementById("sourceFilter").addEventListener("change", render);
+      if (!filtered.length) {
+        container.innerHTML = `<div class="empty-state">V tejto záložke momentálne nie sú žiadne zákazky.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(t => {
+        const isB2B = t.opportunity_type !== "PRIAMA_ZAKAZKA";
+        const typeLabel = t.opportunity_type === "SUBDODAVKA_B2B"
+          ? "🤝 SUBDODÁVKA B2B"
+          : (t.opportunity_type === "SUKROMNY_INVESTOR" ? "🏗️ INVESTOR / EIA" : "⚡ PRIAMA ZÁKAZKA");
+
+        const tagsHtml = (t.tags || []).map(tag => `<span class="tech-tag">${esc(tag)}</span>`).join("");
+        const flagsHtml = (t.red_flags || []).map(fl => `<span class="flag-tag">⚠️ ${esc(fl)}</span>`).join("");
+
+        return `
+          <article class="tender-card ${isB2B ? "b2b" : ""}">
+            <div class="card-head">
+              <div class="badges">
+                <span class="badge badge-score">${t.score} %</span>
+                <span class="badge ${isB2B ? "badge-b2b" : ""}">${typeLabel}</span>
+                <span class="badge">${esc(t.source)}</span>
+              </div>
+              <span style="font-size:0.8rem;color:var(--muted)">⏳ ${formatCountdown(t.deadline_iso, t.deadline_text)}</span>
+            </div>
+
+            <div class="tender-title">
+              <a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">${esc(t.title)} ↗</a>
+            </div>
+
+            <div class="meta-row">
+              <span>📍 <strong>${esc(t.location || "Východné SR")}</strong></span>
+              <span>💶 <strong>${formatEur(t.estimated_value_eur)}</strong></span>
+              ${t.partner_name ? `<span>🏢 Partner / Obstarávateľ: <span class="partner-highlight">${esc(t.partner_name)}</span></span>` : ""}
+            </div>
+
+            <div class="tag-row">${tagsHtml}${flagsHtml}</div>
+
+            <div class="summary-txt">${esc(t.summary)}</div>
+            ${t.helmcore_advantage ? `<div class="adv-txt">✓ ${esc(t.helmcore_advantage)}</div>` : ""}
+
+            <div class="crm-bar">
+              <select class="status-select" onchange="changeStatus('${esc(t.id)}', this.value)">
+                <option value="new" ${t.status === "new" ? "selected" : ""}>🆕 Nové</option>
+                <option value="inspection" ${t.status === "inspection" ? "selected" : ""}>🚗 Obhliadka / Kontaktovať</option>
+                <option value="pricing" ${t.status === "pricing" ? "selected" : ""}>📐 Naceňujem</option>
+                <option value="submitted" ${t.status === "submitted" ? "selected" : ""}>📨 Ponuka odoslaná</option>
+                <option value="won" ${t.status === "won" ? "selected" : ""}>🏆 Vyhraté</option>
+                <option value="ignored" ${t.status === "ignored" ? "selected" : ""}>🗑️ Ignorovať</option>
+              </select>
+              <input type="text" class="note-input" id="note-${esc(t.id)}" placeholder="Poznámka (kontakt, cena rozvádzača, termín...)" value="${esc(t.notes || "")}" />
+              <button class="btn-save-note" onclick="saveNote('${esc(t.id)}', this)">Uložiť poznámku</button>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    async function changeStatus(id, newStatus) {
+      const { error } = await sb
+        .from("radar_tenders")
+        .update({ status: newStatus, updated_at: new Date().toISOString() })
+        .eq("id", id);
+
+      if (!error) {
+        const item = allTenders.find(x => x.id === id);
+        if (item) item.status = newStatus;
+        updateKPIs();
+        renderList();
+      } else {
+        alert("Nepodarilo sa zmeniť stav: " + error.message);
+      }
+    }
+
+    async function saveNote(id, btn) {
+      const input = document.getElementById("note-" + id);
+      const val = input ? input.value : "";
+      btn.textContent = "Ukladám...";
+      const { error } = await sb
+        .from("radar_tenders")
+        .update({ notes: val, updated_at: new Date().toISOString() })
+        .eq("id", id);
+
+      if (!error) {
+        const item = allTenders.find(x => x.id === id);
+        if (item) item.notes = val;
+        btn.textContent = "✓ Uložené";
+        setTimeout(() => (btn.textContent = "Uložiť poznámku"), 1500);
+      } else {
+        btn.textContent = "Chyba!";
+      }
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentFilter = btn.dataset.filter;
+        renderList();
+      });
+    });
+
+    document.getElementById("search-box").addEventListener("input", renderList);
+
+    checkSession();
   </script>
 </body>
 </html>
