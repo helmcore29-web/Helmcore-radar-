@@ -640,12 +640,12 @@ def evaluate_batch_with_gemini(client: genai.Client, batch: list[dict]) -> list[
     ]
     user_prompt = "Vyhodnoť tieto príležitosti pre HelMcore s.r.o.:\n\n" + "\n---\n".join(entries)
 
-    models_to_try = [
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-2.0-flash"
+ models_to_try = [
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite-preview",
+        "gemini-3.1-pro-preview",
+        "gemini-flash-latest"
     ]
-
     for attempt, model_name in enumerate(models_to_try):
         try:
             response = client.models.generate_content(
