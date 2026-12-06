@@ -13,9 +13,10 @@ from pydantic import BaseModel, Field
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-# --- NASTAVENIA PRE HELMCORE S.R.O. (V5 FINAL - AUTO MODEL DISCOVERY) ---
+# --- NASTAVENIA PRE HELMCORE S.R.O. (V6 PRODUCTION - LIVE TENDERS & B2B) ---
 MIN_VALUE_EUR = 5000.0
 MAX_AGE_DAYS = 21
+CRZ_MAX_DAYS_OLD = 14  # Zo zmlúv v CRZ berieme len čerstvo podpísané za posledných 14 dní
 
 GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
 SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
@@ -33,27 +34,28 @@ PRIMARY_ELECTRO = [
     "cbs", "centrálny batériový", "núdzové osvetlenie",
     "ezs", "zabezpečovac", "poplachov", "kamerov", "cctv", "videovrátnik", "prístupový systém",
     "dali", "ampio", "knx", "inteligentná elektro", "smart elektro",
-    "štruktúrovaná kabeláž", "šks", "optick", "optika", "metalick", "datové rozvody",
+    "štruktúrovaná kabeláž", "šks", "optick", "optika", "datové rozvody",
     "revízi", "opaos", "vtz elektrick", "odborná prehliadka",
-    "nn prípojk", "prípojka nn", "vsd", "trafostanic", "kompenzáci",
-    "meranie a regulácia", "mar ", "verejné osvetlenie", "rekonštrukcia osvetlenia",
-    "led osvetlen", "nabíjacia stanica", "wallbox", "elektromobil"
+    "nn prípojk", "prípojka nn", "verejné osvetlenie", "rekonštrukcia osvetlenia",
+    "led osvetlen", "nabíjacia stanica", "wallbox"
 ]
 
 SECONDARY_BUILDING = [
     "výrobná hala", "skladová hala", "priemyselná hala", "logistik", "bytový dom",
     "rekonštrukcia objektu", "rekonštrukcia budovy", "stavebné úpravy", "zateplenie",
     "zníženie energetickej náročnosti", "modernizácia budovy", "novostavba", "nadstavba",
-    "rekonštrukcia základnej školy", "rekonštrukcia materskej školy", "domov sociálnych služieb",
-    "pavilón", "nemocnic", "poliklinik", "kultúrny dom", "obecný úrad", "športová hala"
+    "základnej školy", "materskej školy", "strednej školy", "domov sociálnych služieb",
+    "pavilón", "nemocnic", "poliklinik", "kultúrny dom", "obecný úrad", "športová hala",
+    "internát", "fakult"
 ]
 
 EXCLUDE_KEYWORDS = [
     "oprava výtlkov", "vodorovné dopravné značenie", "kosenie", "zimná údržba",
     "dodávka potravín", "stravovanie", "upratovacie služby", "kancelársky papier",
-    "poistenie", "právne služby", "odvoz odpadu", "osobný automobil",
+    "poistenie", "právne služby", "odvoz odpadu", "osobný automobil", "nákladný automobil",
     "dodávka elektrickej energie", "združená dodávka elektriny", "dodávka plynu",
-    "toner", "zdravotnícky materiál", "lieky", "strážna služba", "autobus", "palivové drevo"
+    "toner", "zdravotnícky materiál", "lieky", "strážna služba", "autobus", "palivové drevo",
+    "kancelársky nábytok", "čistiace prostriedky", "tlačiarenské", "audítorské", "úver"
 ]
 
 EAST_LOCATIONS = {
@@ -77,12 +79,15 @@ EAST_LOCATIONS = {
     "medzilaborc": "Medzilaborce", "lipan": "Lipany", "giraltovc": "Giraltovce",
     "hanušovc": "Hanušovce nad Topľou", "svit": "Svit", "vysoké tatry": "Vysoké Tatry",
     "levoča": "Levoča", "levoca": "Levoča", "dobšin": "Dobšiná",
-    "košický kraj": "Košický kraj", "kosicky kraj": "Košický kraj",
-    "prešovský kraj": "Prešovský kraj", "presovsky kraj": "Prešovský kraj",
-    "košický samosprávny": "Košický kraj (KSK)", "prešovský samosprávny": "Prešovský kraj (PSK)",
-    "tuke": "Košice (TUKE)", "upjš": "Košice (UPJŠ)", "unlp": "Košice (UNLP)",
+    "košický": "Košický kraj", "kosicky": "Košický kraj",
+    "prešovský": "Prešovský kraj", "presovsky": "Prešovský kraj",
+    "technická univerzita v košiciach": "Košice (TUKE)", "tuke": "Košice (TUKE)",
+    "šafárika": "Košice (UPJŠ)", "upjš": "Košice (UPJŠ)",
+    "prešovská univerzita": "Prešov (UNIPO)", "veterinárskeho": "Košice (UVLF)",
+    "pasteura": "Košice (UNLP)", "unlp": "Košice (UNLP)",
+    "reiman": "Prešov (FNsP)", "vusch": "Košice (VÚSCH)",
     "letisko košice": "Letisko Košice", "východoslovensk": "Východné Slovensko",
-    "vvs, a.s.": "Východné Slovensko (VVS)", "teko": "Košice (TEKO)", "dpmk": "Košice (DPMK)", "bpmk": "Košice (BPMK)"
+    "sk041": "Prešovský kraj", "sk042": "Košický kraj"
 }
 
 WEST_CENTRAL_CITIES = [
@@ -103,8 +108,8 @@ class SingleEvaluation(BaseModel):
     tags: list[str] = Field(description="Štítky z: ROZVÁDZAČE, ELEKTRO / NN, PRÍPOJKY, BLESKOZVOD / HVI, EPS / HSP, CBS, AJAX / EZS, CCTV / VTO, FTV, OPTIKA / ŠKS, SMART / DALI, REVÍZIE, SUBDODÁVKA")
     estimated_value_eur: float
     location: str
-    partner_name: str = Field(description="Názov obstarávateľa alebo víťaznej stavebnej firmy / investora")
-    summary: str
+    partner_name: str = Field(description="Presný názov obstarávateľa (napr. UNLP Košice, Mesto Prešov) alebo pri subdodávke názov víťaznej stavebnej firmy / investora")
+    summary: str = Field(description="Konkrétny vecný popis čo sa ide robiť/stavať a aká elektročast sa tam nachádza")
     helmcore_advantage: str
     red_flags: list[str] = Field(description="Výkričníky/riziká alebo prázdny zoznam")
     deadline_text: str
@@ -129,7 +134,7 @@ def sb_headers(prefer: str = "") -> dict:
 
 def load_seen_ids() -> set:
     if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
-        raise RuntimeError("Chýba SUPABASE_URL alebo SUPABASE_SERVICE_ROLE_KEY v GitHub Secrets!")
+        raise RuntimeError("Chýba SUPABASE_URL alebo SUPABASE_SERVICE_ROLE_KEY!")
     seen = set()
     for table in ("radar_seen_ids", "radar_tenders"):
         resp = requests.get(
@@ -140,8 +145,6 @@ def load_seen_ids() -> set:
         if resp.status_code == 200:
             for row in resp.json():
                 seen.add(row["id"])
-        else:
-            print(f"⚠️ Upozornenie pri čítaní {table} ({resp.status_code}): {resp.text[:180]}")
     return seen
 
 
@@ -149,14 +152,12 @@ def save_seen_ids_batch(new_ids: list[str]):
     if not new_ids:
         return
     payload = [{"id": tid} for tid in new_ids]
-    resp = requests.post(
+    requests.post(
         f"{SUPABASE_URL}/rest/v1/radar_seen_ids?on_conflict=id",
         headers=sb_headers("resolution=ignore-duplicates,return=minimal"),
         json=payload,
         timeout=20
     )
-    if resp.status_code not in (200, 201, 204):
-        print(f"⚠️ Chyba zápisu seen_ids ({resp.status_code}): {resp.text[:180]}")
 
 
 def insert_tenders_to_supabase(records: list[dict]) -> bool:
@@ -181,63 +182,21 @@ def cleanup_expired_tenders():
     today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=MAX_AGE_DAYS)).isoformat()
     seen_cutoff = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
-
     try:
         requests.delete(
             f"{SUPABASE_URL}/rest/v1/radar_tenders?status=in.(new,ignored)&deadline_iso=lt.{today_iso}",
-            headers=sb_headers(),
-            timeout=15
+            headers=sb_headers(), timeout=15
         )
         requests.delete(
             f"{SUPABASE_URL}/rest/v1/radar_tenders?status=in.(new,ignored)&found_at=lt.{cutoff_iso}",
-            headers=sb_headers(),
-            timeout=15
+            headers=sb_headers(), timeout=15
         )
         requests.delete(
             f"{SUPABASE_URL}/rest/v1/radar_seen_ids?seen_at=lt.{seen_cutoff}",
-            headers=sb_headers(),
-            timeout=15
+            headers=sb_headers(), timeout=15
         )
-    except Exception as e:
-        print(f"⚠️ Upozornenie pri čistení starých záznamov: {e}")
-
-
-# --- AUTOMATICKÁ DETEKCIA DOSTUPNÝCH GEMINI MODELOV (0% ŠANCA NA 404) ---
-def discover_working_gemini_models(client: genai.Client) -> list[str]:
-    preferred_order = [
-        "gemini-3-flash-preview",
-        "gemini-3.1-flash-lite-preview",
-        "gemini-3.1-pro-preview",
-        "gemini-flash-latest",
-        "gemini-2.5-flash",
-    ]
-    available = []
-    try:
-        for m in client.models.list():
-            name = (getattr(m, "name", "") or "").replace("models/", "")
-            actions = getattr(m, "supported_actions", None) or []
-            if "gemini" not in name.lower():
-                continue
-            if any(bad in name.lower() for bad in ["embedding", "imagen", "veo", "tts", "audio", "vision"]):
-                continue
-            if actions and "generateContent" not in actions:
-                continue
-            available.append(name)
-    except Exception as e:
-        print(f"⚠️ Nepodarilo sa načítať zoznam modelov ({e}), použijem predvolené poradie.")
-        return preferred_order
-
-    ordered = [m for m in preferred_order if m in available]
-    for m in available:
-        if "flash" in m.lower() and m not in ordered:
-            ordered.append(m)
-    for m in available:
-        if "pro" in m.lower() and m not in ordered:
-            ordered.append(m)
-
-    final_list = ordered[:4] if ordered else preferred_order
-    print(f"🤖 Aktívne AI modely pre tento API kľúč: {final_list}")
-    return final_list
+    except Exception:
+        pass
 
 
 # --- POMOCNÉ FUNKCIE ---
@@ -262,6 +221,13 @@ def should_skip_by_region(text: str) -> bool:
     return any(city in t for city in WEST_CENTRAL_CITIES)
 
 
+def has_relevant_keywords(text: str) -> bool:
+    t = text.lower()
+    if any(ex in t for ex in EXCLUDE_KEYWORDS):
+        return False
+    return any(k in t for k in PRIMARY_ELECTRO + SECONDARY_BUILDING)
+
+
 def parse_eur_amount(text: str) -> float:
     m = re.search(r"(\d[\d\s\xa0]{1,12}(?:,\d{1,2})?)\s*(?:€|EUR)", text, re.IGNORECASE)
     if not m:
@@ -273,10 +239,20 @@ def parse_eur_amount(text: str) -> float:
         return 0.0
 
 
+def parse_sk_date(text: str) -> datetime | None:
+    m = re.search(r"(\d{1,2})\.\s*(\d{1,2})\.\s*(202\d)", text)
+    if not m:
+        return None
+    try:
+        return datetime(int(m.group(3)), int(m.group(2)), int(m.group(1)), tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
 def extract_dates(text: str) -> tuple[str, str]:
     m = re.search(r"(\d{1,2})\.\s*(\d{1,2})\.\s*(202\d)(?:\s+(\d{1,2}:\d{2}))?", text)
     if not m:
-        return ("Otvorené / Podľa portálu", "")
+        return ("Otvorené / Pozri detail výzvy", "")
     day, month, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
     time_part = f" {m.group(4)}" if m.group(4) else ""
     try:
@@ -284,142 +260,253 @@ def extract_dates(text: str) -> tuple[str, str]:
         datetime.strptime(iso_str, "%Y-%m-%d")
         return (f"{day}.{month}.{year}{time_part}", iso_str)
     except ValueError:
-        return ("Otvorené / Podľa portálu", "")
+        return ("Otvorené / Pozri detail výzvy", "")
 
 
-# --- ZBER DÁT (5 ZDROJOVÝCH PILIEROV) ---
-def fetch_uvo_evo() -> list:
+# --- 1. OFICIÁLNE EURÓPSKE TED API (UNLP, TUKE, UPJŠ, KSK, PSK, VSD, MESTÁ) ---
+def fetch_ted_eu_east_slovakia() -> list:
     results = []
-    print("1/5 Sťahujem ÚVO a IS EVO (elektro CPV + stavebné CPV na Východe)...")
-    electro_cpvs = [
-        "45310000-3", "45311000-0", "45312000-7", "45314000-1",
-        "45315000-8", "45316000-5", "45317000-2", "09331200-0",
-        "45231400-9", "31210000-1", "50711000-2"
-    ]
-    building_subcontract_cpvs = ["45210000-2", "45453000-7"]
+    print("1/4 Sťahujem živé súťaže z oficiálneho EÚ TED API pre Východ (SK041 + SK042)...")
+    today_str = datetime.now(timezone.utc).strftime("%Y%m%d")
+    # CPV 4531* (elektro), 4521* (budovy), 45453* (rekonštrukcie), 0933* (FTV), 3121* (rozvádzače), 50711* (opravy elektro)
+    expert_query = (
+        f"(place-of-performance IN (SK041, SK042)) "
+        f"AND (classification-cpv IN (45310000, 45311000, 45312000, 45314000, 45315000, "
+        f"45316000, 45317000, 09331200, 31210000, 50711000, 45231400, 45210000, 45453000)) "
+        f"AND (deadline-receipt-tender-date-lot >= {today_str})"
+    )
+    payload = {
+        "query": expert_query,
+        "fields": [
+            "publication-number",
+            "notice-title",
+            "buyer-name",
+            "buyer-city",
+            "description-lot",
+            "estimated-value-lot",
+            "deadline-receipt-tender-date-lot"
+        ],
+        "limit": 45,
+        "page": 1
+    }
+    try:
+        resp = requests.post(
+            "https://api.ted.europa.eu/v3/notices/search",
+            json=payload,
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            timeout=20
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            for n in data.get("notices", []):
+                pub_no = n.get("publication-number", "")
+                if not pub_no:
+                    continue
 
-    seen_urls = set()
-    session = requests.Session()
-    session.headers.update(HEADERS)
+                def flat(val) -> str:
+                    if isinstance(val, dict):
+                        return " ".join(str(v) for v in val.values())
+                    if isinstance(val, list):
+                        return " ".join(flat(x) for x in val)
+                    return str(val or "")
 
-    for cpv in electro_cpvs + building_subcontract_cpvs:
-        is_building_only = cpv in building_subcontract_cpvs
-        try:
-            url = f"https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-zakaziek?cpv={cpv}"
-            resp = session.get(url, timeout=16)
-            time.sleep(0.35)
-            if resp.status_code != 200:
-                continue
-            soup = BeautifulSoup(resp.text, "html.parser")
-            for row in soup.select("table tbody tr"):
-                cols = [c.get_text(" ", strip=True) for c in row.find_all("td")]
-                link_el = row.find("a", href=True)
-                if len(cols) >= 2 and link_el:
-                    href = link_el["href"]
-                    full_url = href if href.startswith("http") else f"https://www.uvo.gov.sk{href}"
-                    if full_url in seen_urls:
-                        continue
-                    joined = " | ".join(cols)
-                    if is_building_only and not detect_east_location(joined):
-                        continue
-                    if should_skip_by_region(joined):
-                        continue
-                    seen_urls.add(full_url)
-                    src = "IS EVO" if "EVO" in joined.upper() else "ÚVO Vestník"
-                    results.append({
-                        "source": src,
-                        "title": cols[0][:180],
-                        "raw_text": joined[:550],
-                        "url": full_url
-                    })
-        except Exception:
-            continue
-    print(f"   -> ÚVO / IS EVO: {len(results)}")
+                title = flat(n.get("notice-title"))[:180] or f"Verejná súťaž {pub_no}"
+                buyer = flat(n.get("buyer-name"))[:120]
+                city = flat(n.get("buyer-city"))[:60]
+                desc = flat(n.get("description-lot"))[:600]
+                val_raw = flat(n.get("estimated-value-lot"))
+                dl_raw = flat(n.get("deadline-receipt-tender-date-lot"))
+
+                url = f"https://ted.europa.eu/sk/notice/-/detail/{pub_no}"
+                raw_summary = f"Obstarávateľ: {buyer} ({city}) | Lehota: {dl_raw} | Hodnota: {val_raw} EUR | Popis: {desc}"
+                results.append({
+                    "source": "ÚVO / TED Vestník",
+                    "title": title,
+                    "raw_text": raw_summary,
+                    "detail": raw_summary,
+                    "url": url
+                })
+        else:
+            print(f"   Upozornenie TED API ({resp.status_code}): {resp.text[:140]}")
+    except Exception as e:
+        print(f"   Chyba TED API: {e}")
+
+    print(f"   -> Otvorené súťaže TED / ÚVO Východ: {len(results)}")
     return results
 
 
-def fetch_dynamic_portals_playwright() -> list:
+# --- 2. REÁLNY PREHLIADAČ PLAYWRIGHT (ÚVO, JOSEPHINE, EKS, UNLP, TUKE, UPJŠ, EIA) ---
+def fetch_all_live_portals_playwright() -> list:
     results = []
-    print("2/5 Sťahujem JOSEPHINE, EKS Trhovisko, TenderArena, eZakazky a Tendernet...")
+    print("2/4 Spúšťam reálny prehliadač pre ÚVO, IS EVO, JOSEPHINE, EKS, UNLP/TUKE/UPJŠ a EIA...")
     seen = set()
+
+    def add_candidate(source: str, title: str, context_txt: str, url: str, require_east: bool = False):
+        if not url or url in seen or len(title.strip()) < 8:
+            return
+        combined = f"{title} {context_txt}"
+        if any(ex in combined.lower() for ex in EXCLUDE_KEYWORDS):
+            return
+        if require_east and not detect_east_location(combined):
+            return
+        if should_skip_by_region(combined):
+            return
+        seen.add(url)
+        results.append({
+            "source": source,
+            "title": " ".join(title.split())[:180],
+            "raw_text": " ".join(context_txt.split())[:650],
+            "url": url
+        })
+
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
-            context = browser.new_context(user_agent=HEADERS["User-Agent"], ignore_https_errors=True)
+            context = browser.new_context(
+                user_agent=HEADERS["User-Agent"],
+                locale="sk-SK",
+                ignore_https_errors=True
+            )
             page = context.new_page()
 
+            # A) ÚVO živé vyhľadávanie zákaziek (JavaScript SPA tabuľka)
+            uvo_cpvs = ["45310000-3", "45311000-0", "45312000-7", "09331200-0", "31210000-1", "45316000-5"]
+            for cpv in uvo_cpvs:
+                try:
+                    page.goto(
+                        f"https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-zakaziek?cpv={cpv}",
+                        timeout=25000, wait_until="networkidle"
+                    )
+                    page.wait_for_timeout(1800)
+                    rows = page.evaluate("""() => {
+                        return Array.from(document.querySelectorAll('table tbody tr, .govuk-table__row, a[href*="/zakazka/"]')).map(el => {
+                            const a = el.tagName === 'A' ? el : el.querySelector('a[href]');
+                            const row = el.closest('tr, div, li') || el;
+                            return a ? { href: a.href, title: a.innerText, text: row.innerText } : null;
+                        }).filter(Boolean);
+                    }""")
+                    for r in rows:
+                        src = "IS EVO" if "EVO" in r["text"].upper() else "ÚVO Vestník"
+                        add_candidate(src, r["title"], r["text"], r["href"], require_east=False)
+                except Exception:
+                    continue
+
+            # B) Kľúčoví obstarávatelia na Východe cez ÚVO profily (UNLP, TUKE, UPJŠ, KSK, PSK, Košice, Prešov)
+            east_buyers = [
+                ("UNLP Košice", "Univerzitná nemocnica L. Pasteura Košice"),
+                ("TUKE Košice", "Technická univerzita v Košiciach"),
+                ("UPJŠ Košice", "Univerzita Pavla Jozefa Šafárika"),
+                ("KSK Košice", "Košický samosprávny kraj"),
+                ("PSK Prešov", "Prešovský samosprávny kraj"),
+                ("Mesto Košice", "Mesto Košice"),
+                ("Mesto Prešov", "Mesto Prešov"),
+                ("FNsP Prešov", "Fakultná nemocnica s poliklinikou J. A. Reimana Prešov"),
+            ]
+            for short_lbl, buyer_query in east_buyers:
+                try:
+                    q_enc = requests.utils.quote(buyer_query)
+                    page.goto(
+                        f"https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-zakaziek?obstaravatel={q_enc}",
+                        timeout=22000, wait_until="networkidle"
+                    )
+                    page.wait_for_timeout(1400)
+                    rows = page.evaluate("""() => {
+                        return Array.from(document.querySelectorAll('table tbody tr, a[href*="/zakazka/"]')).slice(0, 15).map(el => {
+                            const a = el.tagName === 'A' ? el : el.querySelector('a[href]');
+                            const row = el.closest('tr, div, li') || el;
+                            return a ? { href: a.href, title: a.innerText, text: row.innerText } : null;
+                        }).filter(Boolean);
+                    }""")
+                    for r in rows:
+                        if has_relevant_keywords(f"{r['title']} {r['text']}"):
+                            add_candidate(
+                                f"ÚVO – {short_lbl}",
+                                r["title"],
+                                f"Obstarávateľ: {short_lbl} ({ Košice / Prešov }) | {r['text']}",
+                                r["href"],
+                                require_east=False
+                            )
+                except Exception:
+                    continue
+
+            # C) JOSEPHINE (kde súťažia UNLP, TUKE, UPJŠ, mestá, vodárne a teplárne)
             try:
-                page.goto("https://josephine.proebiz.com/sk/public-tenders/all", timeout=25000, wait_until="domcontentloaded")
-                page.wait_for_timeout(3500)
-                for a in page.query_selector_all("a[href]"):
-                    href = a.get_attribute("href") or ""
-                    txt = a.inner_text().strip()
-                    if ("tender" in href or "/sk/" in href) and any(ch.isdigit() for ch in href) and len(txt) > 8:
-                        full_url = href if href.startswith("http") else f"https://josephine.proebiz.com{href}"
-                        if full_url in seen:
-                            continue
-                        row_txt = a.evaluate("el => (el.closest('tr, li, div.row, article') || el).innerText") or txt
-                        if not should_skip_by_region(row_txt):
-                            seen.add(full_url)
-                            results.append({
-                                "source": "JOSEPHINE",
-                                "title": txt[:180],
-                                "raw_text": " ".join(row_txt.split())[:500],
-                                "url": full_url
-                            })
+                page.goto("https://josephine.proebiz.com/sk/public-tenders/all", timeout=25000, wait_until="networkidle")
+                page.wait_for_timeout(2500)
+                j_rows = page.evaluate("""() => {
+                    return Array.from(document.querySelectorAll('a[href*="tender"], a[href*="/sk/"]')).map(a => {
+                        const row = a.closest('tr, li, .row, article, div') || a;
+                        return { href: a.href, title: a.innerText, text: row.innerText };
+                    });
+                }""")
+                for r in j_rows:
+                    if any(ch.isdigit() for ch in r["href"]) and has_relevant_keywords(f"{r['title']} {r['text']}"):
+                        add_candidate("JOSEPHINE", r["title"], r["text"], r["href"], require_east=False)
             except Exception as e:
                 print(f"   Upozornenie JOSEPHINE: {e}")
 
+            # D) EKS Elektronické trhovisko (živé zákazky)
             try:
-                page.goto("https://www.eks.sk/VerejneZakazky", timeout=25000, wait_until="domcontentloaded")
-                page.wait_for_timeout(3500)
-                for a in page.query_selector_all("a[href]"):
-                    href = a.get_attribute("href") or ""
-                    txt = a.inner_text().strip()
-                    if len(txt) > 10 and ("zakazk" in href.lower() or "detail" in href.lower() or "opisnyformular" in href.lower()):
-                        full_url = href if href.startswith("http") else f"https://www.eks.sk/{href.lstrip('/')}"
-                        if full_url in seen:
-                            continue
-                        row_txt = a.evaluate("el => (el.closest('tr, li, div.row, article') || el).innerText") or txt
-                        combined = f"{txt} {row_txt}".lower()
-                        if should_skip_by_region(combined):
-                            continue
-                        if any(k in combined for k in PRIMARY_ELECTRO + SECONDARY_BUILDING) or detect_east_location(combined):
-                            seen.add(full_url)
-                            results.append({
-                                "source": "EKS Trhovisko",
-                                "title": txt[:180],
-                                "raw_text": " ".join(row_txt.split())[:500],
-                                "url": full_url
-                            })
+                page.goto("https://www.eks.sk/VerejneZakazky", timeout=25000, wait_until="networkidle")
+                page.wait_for_timeout(2500)
+                eks_rows = page.evaluate("""() => {
+                    return Array.from(document.querySelectorAll('a[href]')).map(a => {
+                        const row = a.closest('tr, li, .row, article, div') || a;
+                        return { href: a.href, title: a.innerText, text: row.innerText };
+                    });
+                }""")
+                for r in eks_rows:
+                    low_h = r["href"].lower()
+                    if any(w in low_h for w in ["zakazk", "detail", "opisnyformular"]) and has_relevant_keywords(f"{r['title']} {r['text']}"):
+                        add_candidate("EKS Trhovisko", r["title"], r["text"], r["href"], require_east=False)
             except Exception as e:
                 print(f"   Upozornenie EKS: {e}")
 
-            extra_portals = [
-                ("eZakazky.sk", "https://www.ezakazky.sk/", "https://www.ezakazky.sk/"),
-                ("TenderArena", "https://www.tenderarena.sk/zakazky", "https://www.tenderarena.sk/"),
-                ("Tendernet", "https://www.tendernet.sk/zakazky", "https://www.tendernet.sk/")
-            ]
-            for label, p_url, base in extra_portals:
+            # E) eZakazky + TenderArena + Tendernet
+            for label, p_url in [
+                ("eZakazky.sk", "https://www.ezakazky.sk/"),
+                ("TenderArena", "https://www.tenderarena.sk/zakazky"),
+                ("Tendernet", "https://www.tendernet.sk/zakazky")
+            ]:
                 try:
                     page.goto(p_url, timeout=20000, wait_until="domcontentloaded")
-                    page.wait_for_timeout(2500)
-                    for a in page.query_selector_all("a[href]"):
-                        href = a.get_attribute("href") or ""
-                        txt = a.inner_text().strip()
-                        if len(txt) > 12 and any(w in href.lower() for w in ["zakazk", "detail", "tender", "vyzv"]):
-                            full_url = href if href.startswith("http") else f"{base}{href.lstrip('/')}"
-                            if full_url in seen:
-                                continue
-                            row_txt = a.evaluate("el => (el.closest('tr, li, div.row, article') || el).innerText") or txt
-                            if not should_skip_by_region(f"{txt} {row_txt}"):
-                                seen.add(full_url)
-                                results.append({
-                                    "source": label,
-                                    "title": txt[:180],
-                                    "raw_text": " ".join(row_txt.split())[:450],
-                                    "url": full_url
-                                })
+                    page.wait_for_timeout(2200)
+                    p_rows = page.evaluate("""() => {
+                        return Array.from(document.querySelectorAll('a[href]')).map(a => {
+                            const row = a.closest('tr, li, .row, article, div') || a;
+                            return { href: a.href, title: a.innerText, text: row.innerText };
+                        });
+                    }""")
+                    for r in p_rows:
+                        if any(w in r["href"].lower() for w in ["zakazk", "detail", "tender", "vyzv"]) and has_relevant_keywords(f"{r['title']} {r['text']}"):
+                            add_candidate(label, r["title"], r["text"], r["href"], require_east=False)
+                except Exception:
+                    continue
+
+            # F) Enviroportál EIA cez reálny prehliadač (kde sa čo ide stavať v KE a PO kraji)
+            for kraj_lbl, eia_url in [
+                ("Košický kraj", "https://www.enviroportal.sk/eia/detail-zoznam?kraj=8"),
+                ("Prešovský kraj", "https://www.enviroportal.sk/eia/detail-zoznam?kraj=7")
+            ]:
+                try:
+                    page.goto(eia_url, timeout=22000, wait_until="domcontentloaded")
+                    page.wait_for_timeout(2000)
+                    eia_rows = page.evaluate("""() => {
+                        return Array.from(document.querySelectorAll('a[href*="/eia/detail/"]')).map(a => {
+                            const row = a.closest('tr, li, div') || a;
+                            return { href: a.href, title: a.innerText, text: row.innerText };
+                        });
+                    }""")
+                    for r in eia_rows[:25]:
+                        low = f"{r['title']} {r['text']}".lower()
+                        if any(k in low for k in ["hala", "park", "fotovolt", "slnečn", "obytn", "polyfunkčn", "priemyseln", "centrum", "sklad", "výrob", "rezidenc", "bytov"]):
+                            add_candidate(
+                                "Nová výstavba (EIA)",
+                                f"[VÝSTAVBA] {r['title']}",
+                                f"Pripravovaná nová stavba ({kraj_lbl}) – osloviť investora: {r['text']}",
+                                r["href"],
+                                require_east=False
+                            )
                 except Exception:
                     continue
 
@@ -427,26 +514,24 @@ def fetch_dynamic_portals_playwright() -> list:
     except Exception as e:
         print(f"   Chyba Playwright: {e}")
 
-    print(f"   -> Dynamické portály spolu: {len(results)}")
+    print(f"   -> Živé portály a výstavba cez prehliadač: {len(results)}")
     return results
 
 
-def fetch_crz_b2b_subcontracts() -> list:
+# --- 3. PRÍSNE FILTROVANÉ CRZ (IBA ČERSTVÉ ZMLUVY ZA POSLEDNÝCH 14 DNÍ!) ---
+def fetch_fresh_crz_subcontracts() -> list:
     results = []
-    print("3/5 Sťahujem CRZ (čerstvo podpísané stavebné a elektro zmluvy v KE/PO na subdodávky)...")
+    print(f"3/4 Sťahujem CRZ (výhradne čerstvé Zmluvy o dielo za posledných {CRZ_MAX_DAYS_OLD} dní v KE/PO)...")
+    cutoff_dt = datetime.now(timezone.utc) - timedelta(days=CRZ_MAX_DAYS_OLD)
+
     search_queries = [
         ("elektroinštalácia Košice", 10000),
         ("elektroinštalácia Prešov", 10000),
-        ("rekonštrukcia Košice Zmluva o dielo", 35000),
-        ("rekonštrukcia Prešov Zmluva o dielo", 35000),
-        ("rekonštrukcia Poprad Zmluva o dielo", 35000),
-        ("rekonštrukcia Michalovce Zmluva o dielo", 35000),
-        ("stavebné práce Košice Zmluva o dielo", 45000),
-        ("stavebné práce Prešov Zmluva o dielo", 45000),
-        ("zníženie energetickej náročnosti Košice", 50000),
-        ("zníženie energetickej náročnosti Prešov", 50000),
-        ("fotovoltika Košice", 10000),
-        ("bleskozvod Košice", 5000),
+        ("Zmluva o dielo rekonštrukcia Košice", 60000),
+        ("Zmluva o dielo rekonštrukcia Prešov", 60000),
+        ("Zmluva o dielo stavebné práce Košice", 80000),
+        ("Zmluva o dielo stavebné práce Prešov", 80000),
+        ("fotovoltika Košice", 15000),
     ]
     seen = set()
     for term, min_sum in search_queries:
@@ -462,124 +547,67 @@ def fetch_crz_b2b_subcontracts() -> list:
             for row in soup.select("table tr"):
                 cols = [c.get_text(" ", strip=True) for c in row.find_all("td")]
                 link_el = row.find("a", href=True)
-                if len(cols) >= 4 and link_el:
-                    href = link_el["href"]
-                    if "/zmluva/" not in href:
-                        continue
-                    full_url = href if href.startswith("http") else f"https://www.crz.gov.sk{href}"
-                    if full_url in seen:
-                        continue
-                    row_joined = " | ".join(cols)
-                    if any(ex in row_joined.lower() for ex in EXCLUDE_KEYWORDS):
-                        continue
-                    if should_skip_by_region(row_joined):
-                        continue
-                    seen.add(full_url)
-                    subject = link_el.get_text(" ", strip=True)[:150]
-                    supplier_hint = cols[3] if len(cols) > 3 else ""
-                    customer_hint = cols[4] if len(cols) > 4 else ""
-                    results.append({
-                        "source": "CRZ – Subdodávka B2B",
-                        "title": f"[SUBDODÁVKA] {subject}",
-                        "raw_text": (
-                            f"Víťazný dodávateľ stavby: {supplier_hint} | Objednávateľ: {customer_hint} | "
-                            f"Záznam CRZ: {row_joined[:450]}"
-                        ),
-                        "url": full_url
-                    })
+                if len(cols) < 4 or not link_el:
+                    continue
+                href = link_el["href"]
+                if "/zmluva/" not in href:
+                    continue
+
+                # Prvý stĺpec v CRZ je dátum zverejnenia – vyhodíme všetko staršie ako 14 dní!
+                pub_dt = parse_sk_date(cols[0])
+                if not pub_dt or pub_dt < cutoff_dt:
+                    continue
+
+                full_url = href if href.startswith("http") else f"https://www.crz.gov.sk{href}"
+                if full_url in seen:
+                    continue
+
+                row_joined = " | ".join(cols)
+                if "dodatok" in row_joined.lower():
+                    continue
+                if not has_relevant_keywords(row_joined):
+                    continue
+                if not detect_east_location(row_joined) or should_skip_by_region(row_joined):
+                    continue
+
+                seen.add(full_url)
+                subject = link_el.get_text(" ", strip=True)[:150]
+                supplier_hint = cols[3] if len(cols) > 3 else ""
+                customer_hint = cols[4] if len(cols) > 4 else ""
+                results.append({
+                    "source": "CRZ – Čerstvá stavba (B2B)",
+                    "title": f"[SUBDODÁVKA] {subject}",
+                    "raw_text": (
+                        f"Dátum podpisu: {cols[0]} | Víťazná stavebná firma (osloviť!): {supplier_hint} | "
+                        f"Investor: {customer_hint} | Záznam: {row_joined[:420]}"
+                    ),
+                    "url": full_url
+                })
         except Exception:
             continue
-    print(f"   -> CRZ B2B stavebné príležitosti: {len(results)}")
-    return results
 
-
-def fetch_enviroportal_investments() -> list:
-    results = []
-    print("4/5 Sťahujem Enviroportál EIA (nové súkromné haly, FTV parky a developerov v KE/PO)...")
-    seen = set()
-    urls = [
-        ("Košický kraj", "https://www.enviroportal.sk/eia/detail-zoznam?kraj=8"),
-        ("Prešovský kraj", "https://www.enviroportal.sk/eia/detail-zoznam?kraj=7"),
-    ]
-    for kraj_lbl, url in urls:
-        try:
-            resp = requests.get(url, timeout=16, headers=HEADERS, verify=False)
-            if resp.status_code != 200:
-                continue
-            soup = BeautifulSoup(resp.text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a["href"]
-                txt = a.get_text(" ", strip=True)
-                if "/eia/detail/" in href and len(txt) > 10:
-                    low = txt.lower()
-                    if any(k in low for k in ["hala", "park", "fotovolt", "slnečn", "obytn", "polyfunkčn", "priemyseln", "centrum", "sklad", "výrob", "rezidenc"]):
-                        full_url = href if href.startswith("http") else f"https://www.enviroportal.sk{href}"
-                        if full_url in seen:
-                            continue
-                        seen.add(full_url)
-                        results.append({
-                            "source": "Súkromný investor (EIA)",
-                            "title": f"[INVESTOR] {txt[:160]}",
-                            "raw_text": f"Pripravovaná investícia ({kraj_lbl}) – osloviť investora/generálneho dodávateľa: {txt}",
-                            "url": full_url
-                        })
-        except Exception:
-            continue
-    print(f"   -> Súkromné investície (EIA): {len(results)}")
-    return results
-
-
-def fetch_eastern_municipal_profiles() -> list:
-    results = []
-    print("5/5 Kontrolujem priame profily kľúčových obstarávateľov na Východe (KSK, PSK, KE, PO)...")
-    profile_urls = [
-        ("KSK Košice", "https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-profilov/detail/4284"),
-        ("Mesto Košice", "https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-profilov/detail/2809"),
-        ("UNLP Košice", "https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-profilov/detail/4644"),
-        ("PSK Prešov", "https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-profilov/detail/4289"),
-    ]
-    seen = set()
-    for org_name, url in profile_urls:
-        try:
-            resp = requests.get(url, timeout=14, headers=HEADERS)
-            if resp.status_code != 200:
-                continue
-            soup = BeautifulSoup(resp.text, "html.parser")
-            for a in soup.find_all("a", href=True):
-                href = a["href"]
-                txt = a.get_text(" ", strip=True)
-                if "/zakazka/" in href and len(txt) > 10:
-                    low = txt.lower()
-                    if any(k in low for k in PRIMARY_ELECTRO + SECONDARY_BUILDING) and not any(ex in low for ex in EXCLUDE_KEYWORDS):
-                        full_url = href if href.startswith("http") else f"https://www.uvo.gov.sk{href}"
-                        if full_url not in seen:
-                            seen.add(full_url)
-                            results.append({
-                                "source": f"Profil – {org_name}",
-                                "title": txt[:180],
-                                "raw_text": f"Obstarávateľ: {org_name} | Zákazka: {txt}",
-                                "url": full_url
-                            })
-        except Exception:
-            continue
-    print(f"   -> Lokálne profily Východ: {len(results)}")
+    print(f"   -> Čerstvé CRZ stavby na oslovenie (posledných {CRZ_MAX_DAYS_OLD} dní): {len(results)}")
     return results
 
 
 def enrich_detail_text(item: dict) -> str:
+    if item.get("detail"):
+        return item["detail"]
     try:
         resp = requests.get(item["url"], timeout=8, headers=HEADERS, verify=False)
         if resp.status_code == 200:
             soup = BeautifulSoup(resp.text, "html.parser")
             for tag in soup(["script", "style", "nav", "footer", "header"]):
                 tag.decompose()
-            return soup.get_text(" ", strip=True)[:3000]
+            txt = soup.get_text(" ", strip=True)
+            if len(txt) > 120:
+                return f"{item['raw_text']} || DETAIL: {txt[:2600]}"
     except Exception:
         pass
     return item["raw_text"]
 
 
-# --- VYHODNOCOVANIE (AI X-RAY + ZÁLOŽNÝ LOKÁLNY FILTER) ---
+# --- 4. AI RÖNTGEN CEZ OVERENÝ GEMINI 3.1 FLASH-LITE ---
 def infer_local_tags(text: str, source: str) -> list[str]:
     t = text.lower()
     tags = []
@@ -600,7 +628,7 @@ def infer_local_tags(text: str, source: str) -> list[str]:
     for label, kws in mapping:
         if any(k in t for k in kws):
             tags.append(label)
-    if "crz" in source.lower() or "investor" in source.lower():
+    if "crz" in source.lower() or "výstavba" in source.lower():
         tags.append("SUBDODÁVKA")
     return tags[:5] or ["ELEKTRO / NN"]
 
@@ -609,77 +637,75 @@ def smart_local_evaluation(batch: list[dict]) -> list[SingleEvaluation]:
     print("⚙️ Používam záložný lokálny technický filter HelMcore...")
     evals = []
     for idx, item in enumerate(batch):
-        full_txt = f"{item['title']} {item['raw_text']} {item['detail']}"
+        full_txt = f"{item['title']} {item['raw_text']} {item.get('detail', '')}"
         low = full_txt.lower()
         if any(ex in low for ex in EXCLUDE_KEYWORDS):
             continue
         loc = detect_east_location(low)
         if not loc:
             continue
-
         has_primary = any(kw in low for kw in PRIMARY_ELECTRO)
         has_secondary = any(kw in low for kw in SECONDARY_BUILDING)
-        is_crz = "crz" in item["source"].lower()
-        is_eia = "investor" in item["source"].lower()
-
-        if not (has_primary or has_secondary or is_crz or is_eia):
+        if not (has_primary or has_secondary):
             continue
 
+        is_crz = "crz" in item["source"].lower()
+        is_eia = "eia" in item["source"].lower()
         opp_type = "SUBDODAVKA_B2B" if is_crz else ("SUKROMNY_INVESTOR" if is_eia else "PRIAMA_ZAKAZKA")
         dl_text, dl_iso = extract_dates(full_txt)
-        flags = []
-        if "22 kv" in low or "vn " in low or "trafostanic" in low:
-            flags.append("Pozor: pravdepodobne obsahuje VN 22 kV")
-        if "iso 9001" in low or "iso 14001" in low:
-            flags.append("Overiť podmienku ISO certifikátu")
-        if "zábezpek" in low:
-            flags.append("Vyžaduje sa zábezpeka")
 
         evals.append(SingleEvaluation(
             index=idx,
             is_relevant=True,
             opportunity_type=opp_type,
-            score=90 if has_primary else 78,
+            score=91 if has_primary else 79,
             tags=infer_local_tags(low, item["source"]),
             estimated_value_eur=parse_eur_amount(full_txt),
             location=loc,
             partner_name="Pozri detail záznamu",
             summary=item["raw_text"][:280],
-            helmcore_advantage=(
-                "Priama zákazka pre vlastnú partiu (§ 23, VTZ E2/A, výroba NN rozvádzačov, EPS/EZS/bleskozvody/optika)."
-                if has_primary else
-                "Osloviť víťaznú stavebnú firmu / investora s B2B subdodávkou elektro, rozvádzačov a slaboprúdu v režime prenesenia DPH."
-            ),
-            red_flags=flags,
+            helmcore_advantage="Kapacity HelMcore Košice (§ 23, VTZ E2/A, výroba NN rozvádzačov, EPS/EZS/bleskozvody/optika).",
+            red_flags=[],
             deadline_text=dl_text,
             deadline_iso=dl_iso
         ))
     return evals
 
 
-def evaluate_batch_with_gemini(client: genai.Client, models_to_try: list[str], batch: list[dict]) -> list[SingleEvaluation]:
-    system_prompt = """
-    Si hlavný technický a obchodný analytik pre elektroinštalačnú firmu HelMcore s.r.o. (Košice, IČO 57475393, platca DPH).
-    Kapacity HelMcore: § 23 vyhl. 508/2009 Z.z., oprávnenie VTZ E2/A, registrácia EVO, vlastná výroba NN rozvádzačov s kusovou skúškou,
-    kompletné silnoprúdové elektroinštalácie, NN prípojky, bleskozvody (aj izolované HVI), fotovoltika (FTV),
-    EPS (Aritech), HSP, núdzové osvetlenie CBS, alarmy EZS (Ajax), CCTV (Dahua), videovrátniky, smart elektro (Ampio, DALI) a zváranie/zafukovanie optiky.
+def evaluate_batch_with_gemini(client: genai.Client, batch: list[dict]) -> list[SingleEvaluation]:
+    today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    system_prompt = f"""
+    Dnešný dátum je {today_iso}. Si nekompromisný obchodno-technický analytik pre elektroinštalačnú firmu HelMcore s.r.o. (Košice, IČO 57475393, platca DPH).
+    Naše reálne zameranie: § 23 vyhl. 508/2009 Z.z., VTZ E2/A, registrácia EVO, vlastná výroba NN rozvádzačov, kompletné silnoprúdové elektroinštalácie, NN prípojky, bleskozvody (aj HVI), fotovoltika (FTV), EPS (Aritech), HSP, CBS, EZS (Ajax), CCTV (Dahua), videovrátniky, smart elektro (Ampio, DALI) a optika/ŠKS.
 
-    Prísne pravidlá filtrovania:
-    1. REGIÓN: Iba Východné Slovensko (Košický a Prešovský kraj). Rozhoduje miesto realizácie stavby. Ak je stavba na západnom/strednom Slovensku, vráť is_relevant = false.
-    2. ODPAD: Nákup komoditnej elektriny/plynu, autá, kosenie, potraviny, kancelárske potreby, bežné opravy výtlkov bez osvetlenia -> is_relevant = false.
-    3. SKÓRE A TYP:
-       - PRIAMA_ZAKAZKA (skóre 85-99): Priame zákazky na elektro, rozvádzače, bleskozvody, EPS/HSP/CBS, EZS/CCTV, FTV, optiku, verejné osvetlenie.
-       - SUBDODAVKA_B2B (skóre 75-88): Čerstvo podpísané zmluvy v CRZ alebo veľké stavebné zákazky budov/hál/škôl v KE/PO kraji. Do partner_name vytiahni presný názov víťaznej stavebnej firmy (Dodávateľa).
-       - SUKROMNY_INVESTOR (skóre 74-86): Nové haly, FTV parky a developerské projekty z EIA. Do partner_name vytiahni názov investora.
-    4. RED FLAGS: Upozorni v red_flags, ak text spomína VN 22 kV / trafostanicu, požiadavku na ISO 9001/14001, vysokú finančnú zábezpeku alebo extrémne krátky termín dodania.
-    5. DEADLINE: Ak nájdeš dátum uzávierky, vráť ho v deadline_text (napr. '18.12.2026 10:00') aj v deadline_iso ('2026-12-18'). Pri CRZ/EIA nechaj deadline_iso ''.
+    TVOJA ÚLOHA: Pustiť do CRM iba 100 % využiteľné obchodné príležitosti na Východnom Slovensku (Košický a Prešovský kraj) a nekompromisne vyhodiť všetok balast!
+
+    KEDY NASTAVIŤ is_relevant = false (VYHODIŤ!):
+    1. Stavba alebo miesto plnenia je mimo Košického a Prešovského kraja (Bratislava, Žilina, Nitra, Banská Bystrica atď.).
+    2. Ide o nákup tovarov, áut, potravín, liekov, zdravotníckej techniky, kancelárskych vecí, kosenia, čistenia, právnych/IT služieb, úverov alebo nákup samotnej elektriny/plynu ako komodity.
+    3. Ide o verejnú súťaž (ÚVO/TED/JOSEPHINE/EKS), ktorej lehota na predkladanie ponúk už uplynula pred dnešným dátumom ({today_iso}) alebo ide o už ukončené oznámenie o výsledku.
+    4. Ide o čisté maliarske, búracie, stolárske alebo cestárske opravy výtlkov, kde zjavne nie je žiadna elektroinštalácia, rozvádzače, bleskozvod ani slaboprúd.
+
+    AKO KLASIFIKOVAŤ SKUTOČNÉ PRÍLEŽITOSTI (is_relevant = true):
+    - PRIAMA_ZAKAZKA (skóre 85-99): Otvorená súťaž/výzva, do ktorej sa HelMcore môže priamo prihlásiť a tendrovať (elektroinštalácia, rozvádzače, osvetlenie, bleskozvod, EPS, EZS, CCTV, FTV, optika, revízie alebo menšia rekonštrukcia s veľkým podielom elektro).
+    - SUBDODAVKA_B2B (skóre 76-89): Buď veľká otvorená stavebná súťaž (škola, nemocnica UNLP, internát TUKE/UPJŠ, hala, bytovka), alebo čerstvo podpísaná Zmluva o dielo z CRZ, kde generálna stavebná firma práve ide stavať a potrebuje subdodávateľa na kompletné elektro, rozvádzače, bleskozvod a EPS/slaboprúd. Do partner_name VŽDY napíš presný názov víťaznej stavebnej firmy (pri CRZ) alebo obstarávateľa!
+    - SUKROMNY_INVESTOR (skóre 76-88): Pripravovaná nová výstavba z EIA (hala, priemyselný park, FTV elektráreň, bytový komplex v KE/PO kraji). Do partner_name napíš názov investora/developera.
+
+    V poli summary napíš stručne a jasne po slovensky: ČO presne sa ide stavať/rekonštruovať a AKÉ elektro práce v tom vieme uchopiť.
     """
 
     entries = [
-        f"[{idx}] ZDROJ: {item['source']} | NÁZOV: {item['title']} | DETAIL: {item['detail']}"
+        f"[{idx}] ZDROJ: {item['source']} | NÁZOV: {item['title']} | TEXT: {item['detail']}"
         for idx, item in enumerate(batch)
     ]
-    user_prompt = "Vyhodnoť tieto príležitosti pre HelMcore s.r.o.:\n\n" + "\n---\n".join(entries)
+    user_prompt = "Vyfiltruj a vyhodnoť tieto zákazky pre HelMcore s.r.o.:\n\n" + "\n---\n".join(entries)
+
+    # Iba overené funkčné modely Gemini 3 bez starých 2.5 a image modelov
+    models_to_try = [
+        "gemini-3.1-flash-lite-preview",
+        "gemini-3-flash-preview",
+        "gemini-3.1-pro-preview"
+    ]
 
     for attempt, model_name in enumerate(models_to_try):
         try:
@@ -690,38 +716,32 @@ def evaluate_batch_with_gemini(client: genai.Client, models_to_try: list[str], b
                     system_instruction=system_prompt,
                     response_mime_type="application/json",
                     response_schema=BatchEvaluation,
-                    temperature=0.1,
+                    temperature=0.05,
                 ),
             )
             parsed = BatchEvaluation.model_validate_json(response.text)
-            print(f"🧠 AI röntgen úspešný cez {model_name} ({len(parsed.items)} položiek).")
+            print(f"   🧠 AI röntgen úspešný cez {model_name} ({len(parsed.items)} položiek).")
             return parsed.items
         except Exception as e:
             err_str = str(e)
-            print(f"⚠️ Pokus {attempt + 1}/{len(models_to_try)} ({model_name}) zlyhal: {err_str[:150]}")
-            if "429" in err_str or "503" in err_str:
-                time.sleep(5)
-            else:
-                time.sleep(1)
+            print(f"   ⚠️ Pokus {attempt + 1} ({model_name}): {err_str[:130]}")
+            time.sleep(3)
 
     return smart_local_evaluation(batch)
 
 
 def main():
-    print("=== HELMCORE RADAR V5 FINAL (AUTO-MODEL + SUPABASE CRM) ===")
+    print("4/4 === ŠTART HELMCORE RADAR V6 (LIVE TENDERS + VÝSTAVBA VÝCHOD) ===")
     cleanup_expired_tenders()
     seen_ids = load_seen_ids()
-    print(f"V databáze evidovaných {len(seen_ids)} predošlých záznamov.")
+    print(f"V databáze evidovaných {len(seen_ids)} už videných záznamov.")
 
     client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
-    working_models = discover_working_gemini_models(client) if client else []
 
     sources_lists = [
-        fetch_uvo_evo()[:45],
-        fetch_dynamic_portals_playwright()[:45],
-        fetch_crz_b2b_subcontracts()[:30],
-        fetch_enviroportal_investments()[:20],
-        fetch_eastern_municipal_profiles()[:20],
+        fetch_ted_eu_east_slovakia(),
+        fetch_all_live_portals_playwright(),
+        fetch_fresh_crz_subcontracts()[:20],  # Max 20 najčerstvejších stavieb, nikdy nezahltí živé tendre
     ]
 
     candidates = []
@@ -739,55 +759,61 @@ def main():
             c["id"] = tid
             candidates.append(c)
 
-    print(f"🔍 Nových kandidátov na hĺbkový AI röntgen: {len(candidates)}")
+    print(f"🔍 Nových reálnych kandidátov na AI kontrolu: {len(candidates)}")
     if not candidates:
         print("Žiadne nové zákazky od poslednej kontroly.")
         return
 
-    to_analyze = candidates[:60]
+    to_analyze = candidates[:50]
     for item in to_analyze:
         item["detail"] = enrich_detail_text(item)
 
     new_records = []
     processed_ids = [item["id"] for item in to_analyze]
+    today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    for start in range(0, len(to_analyze), 20):
-        batch = to_analyze[start:start + 20]
-        if client and working_models:
-            evals = evaluate_batch_with_gemini(client, working_models, batch)
-        else:
-            evals = smart_local_evaluation(batch)
+    for start in range(0, len(to_analyze), 15):
+        batch = to_analyze[start:start + 15]
+        evals = evaluate_batch_with_gemini(client, batch) if client else smart_local_evaluation(batch)
 
         for ev in evals:
-            if 0 <= ev.index < len(batch) and ev.is_relevant and ev.score >= 72:
-                if 0 < ev.estimated_value_eur < MIN_VALUE_EUR:
-                    continue
-                item = batch[ev.index]
-                new_records.append({
-                    "id": item["id"],
-                    "source": item["source"],
-                    "opportunity_type": ev.opportunity_type or "PRIAMA_ZAKAZKA",
-                    "title": item["title"],
-                    "url": item["url"],
-                    "score": ev.score,
-                    "tags": ev.tags or ["ELEKTRO / NN"],
-                    "estimated_value_eur": ev.estimated_value_eur,
-                    "location": item.get("location_override") or ev.location,
-                    "partner_name": ev.partner_name,
-                    "summary": ev.summary,
-                    "helmcore_advantage": ev.helmcore_advantage,
-                    "red_flags": ev.red_flags or [],
-                    "deadline_text": ev.deadline_text,
-                    "deadline_iso": ev.deadline_iso if re.match(r"^\d{4}-\d{2}-\d{2}$", ev.deadline_iso or "") else None,
-                    "status": "new"
-                })
+            if not (0 <= ev.index < len(batch) and ev.is_relevant and ev.score >= 75):
+                continue
+            if 0 < ev.estimated_value_eur < MIN_VALUE_EUR:
+                continue
+
+            dl_iso = ev.deadline_iso if re.match(r"^\d{4}-\d{2}-\d{2}$", ev.deadline_iso or "") else None
+            # Poistka: ak má priamy tender dátum uzávierky v minulosti, nikdy ho neuložíme
+            if dl_iso and dl_iso < today_iso and ev.opportunity_type == "PRIAMA_ZAKAZKA":
+                continue
+
+            item = batch[ev.index]
+            new_records.append({
+                "id": item["id"],
+                "source": item["source"],
+                "opportunity_type": ev.opportunity_type or "PRIAMA_ZAKAZKA",
+                "title": item["title"],
+                "url": item["url"],
+                "score": ev.score,
+                "tags": ev.tags or ["ELEKTRO / NN"],
+                "estimated_value_eur": ev.estimated_value_eur,
+                "location": ev.location,
+                "partner_name": ev.partner_name,
+                "summary": ev.summary,
+                "helmcore_advantage": ev.helmcore_advantage,
+                "red_flags": ev.red_flags or [],
+                "deadline_text": ev.deadline_text,
+                "deadline_iso": dl_iso,
+                "status": "new"
+            })
+        time.sleep(1.5)  # Šetrí API kvótu medzi dávkami
 
     saved_ok = insert_tenders_to_supabase(new_records)
     if saved_ok:
         save_seen_ids_batch(processed_ids)
-        print(f"🏁 Hotovo! Schválených a uložených {len(new_records)} z {len(to_analyze)} analyzovaných kandidátov.")
+        print(f"🏁 Hotovo! Uložených {len(new_records)} preverených zákaziek/stavieb z {len(to_analyze)} kandidátov.")
     else:
-        raise RuntimeError("Zápis do Supabase zlyhal! Skontroluj SQL GRANT práva a SUPABASE_SERVICE_ROLE_KEY.")
+        raise RuntimeError("Zápis do Supabase zlyhal!")
 
 
 if __name__ == "__main__":
