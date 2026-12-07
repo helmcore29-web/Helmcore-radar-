@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-# --- NASTAVENIA PRE HELMCORE S.R.O. (V6.1 - OPRAVENÝ MODEL + DÁTUMY) ---
+# --- NASTAVENIA PRE HELMCORE S.R.O. (V6.2 - ANTI-FREEZE + OPRAVENÝ MODEL & DÁTUMY) ---
 MIN_VALUE_EUR = 5000.0
 MAX_AGE_DAYS = 21
 CRZ_MAX_DAYS_OLD = 14
@@ -136,7 +136,6 @@ def load_seen_ids() -> set:
     if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
         raise RuntimeError("Chýba SUPABASE_URL alebo SUPABASE_SERVICE_ROLE_KEY!")
 
-    # Ak je tabuľka radar_tenders prázdna (napr. po neúspešnom behu), automaticky vynulujeme seen_ids
     t_check = requests.get(
         f"{SUPABASE_URL}/rest/v1/radar_tenders?select=id&limit=1",
         headers=sb_headers(),
@@ -215,9 +214,8 @@ def cleanup_expired_tenders():
         pass
 
 
-# --- OVERENIE FUNKČNÉHO GEMINI MODELU PRI ŠTARTE (BEZ 404 CHÝB) ---
+# --- OVERENIE FUNKČNÉHO GEMINI MODELU PRI ŠTARTE ---
 def get_verified_gemini_model(client: genai.Client) -> str | None:
-    # Presný názov modelu gemini-3.1-flash-lite, ktorý prešiel na tvojom API kľúči (bez -preview!)
     candidates = [
         "gemini-3.1-flash-lite",
         "gemini-3-flash",
@@ -314,7 +312,6 @@ def extract_best_deadline(text: str, known_iso: str = "") -> tuple[str, str]:
         return (f"{int(d)}.{int(m)}.{y}", known_iso)
 
     found_isos = []
-    # Slovenské dátumy DD.MM.YYYY
     for m in re.finditer(r"(\d{1,2})\.\s*(\d{1,2})\.\s*(202\d)", text):
         d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
         try:
@@ -324,7 +321,6 @@ def extract_best_deadline(text: str, known_iso: str = "") -> tuple[str, str]:
         except ValueError:
             continue
 
-    # ISO dátumy YYYY-MM-DD (napr. z TED API)
     for m in re.finditer(r"(202\d-\d{2}-\d{2})", text):
         iso = m.group(1)
         try:
@@ -333,7 +329,6 @@ def extract_best_deadline(text: str, known_iso: str = "") -> tuple[str, str]:
         except ValueError:
             continue
 
-    # Uzávierka je vždy budúci/najneskorší dátum na stránke, nikdy dátum vyhlásenia z minulosti!
     future_dates = sorted([d for d in found_isos if d >= today_iso])
     if future_dates:
         best = future_dates[-1]
@@ -373,7 +368,7 @@ def fetch_ted_eu_east_slovakia() -> list:
             "https://api.ted.europa.eu/v3/notices/search",
             json=payload,
             headers={"Content-Type": "application/json", "Accept": "application/json"},
-            timeout=20
+            timeout=18
         )
         if resp.status_code == 200:
             data = resp.json()
@@ -423,7 +418,7 @@ def fetch_ted_eu_east_slovakia() -> list:
     return results
 
 
-# --- 2. REÁLNY PREHLIADAČ PLAYWRIGHT (ÚVO, JOSEPHINE, EKS, UNLP, TUKE, UPJŠ, EIA) ---
+# --- 2. REÁLNY PREHLIADAČ PLAYWRIGHT (ANTI-FREEZE REŽIM BEZ NETWORKIDLE) ---
 def fetch_all_live_portals_playwright() -> list:
     results = []
     print("2/3 Spúšťam reálny prehliadač pre ÚVO, IS EVO, JOSEPHINE, EKS, UNLP/TUKE/UPJŠ a EIA...")
@@ -456,6 +451,9 @@ def fetch_all_live_portals_playwright() -> list:
                 ignore_https_errors=True
             )
             page = context.new_page()
+            # Tvrdá poistka proti zamrznutiu na akomkoľvek preťaženom štátnom portáli
+            page.set_default_navigation_timeout(15000)
+            page.set_default_timeout(10000)
 
             # A) ÚVO živé vyhľadávanie elektro CPV
             uvo_cpvs = ["45310000-3", "45311000-0", "45312000-7", "09331200-0", "31210000-1", "45316000-5"]
@@ -463,9 +461,12 @@ def fetch_all_live_portals_playwright() -> list:
                 try:
                     page.goto(
                         f"https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-zakaziek?cpv={cpv}",
-                        timeout=25000, wait_until="networkidle"
+                        timeout=15000, wait_until="domcontentloaded"
                     )
-                    page.wait_for_timeout(1600)
+                    try:
+                        page.wait_for_selector('table tbody tr, a[href*="/zakazka/"]', timeout=4000)
+                    except Exception:
+                        page.wait_for_timeout(1500)
                     rows = page.evaluate("""() => {
                         return Array.from(document.querySelectorAll('table tbody tr, a[href*="/zakazka/"]')).map(el => {
                             const a = el.tagName === 'A' ? el : el.querySelector('a[href]');
@@ -495,9 +496,12 @@ def fetch_all_live_portals_playwright() -> list:
                     q_enc = requests.utils.quote(buyer_query)
                     page.goto(
                         f"https://www.uvo.gov.sk/vyhladavanie/vyhladavanie-zakaziek?obstaravatel={q_enc}",
-                        timeout=22000, wait_until="networkidle"
+                        timeout=15000, wait_until="domcontentloaded"
                     )
-                    page.wait_for_timeout(1300)
+                    try:
+                        page.wait_for_selector('table tbody tr, a[href*="/zakazka/"]', timeout=3500)
+                    except Exception:
+                        page.wait_for_timeout(1200)
                     rows = page.evaluate("""() => {
                         return Array.from(document.querySelectorAll('table tbody tr, a[href*="/zakazka/"]')).slice(0, 15).map(el => {
                             const a = el.tagName === 'A' ? el : el.querySelector('a[href]');
@@ -520,8 +524,8 @@ def fetch_all_live_portals_playwright() -> list:
 
             # C) JOSEPHINE
             try:
-                page.goto("https://josephine.proebiz.com/sk/public-tenders/all", timeout=25000, wait_until="networkidle")
-                page.wait_for_timeout(2500)
+                page.goto("https://josephine.proebiz.com/sk/public-tenders/all", timeout=18000, wait_until="domcontentloaded")
+                page.wait_for_timeout(2800)
                 j_rows = page.evaluate("""() => {
                     return Array.from(document.querySelectorAll('a[href*="tender"], a[href*="/sk/"]')).map(a => {
                         const row = a.closest('tr, li, .row, article, div') || a;
@@ -536,8 +540,8 @@ def fetch_all_live_portals_playwright() -> list:
 
             # D) EKS Elektronické trhovisko
             try:
-                page.goto("https://www.eks.sk/VerejneZakazky", timeout=25000, wait_until="networkidle")
-                page.wait_for_timeout(2500)
+                page.goto("https://www.eks.sk/VerejneZakazky", timeout=18000, wait_until="domcontentloaded")
+                page.wait_for_timeout(2800)
                 eks_rows = page.evaluate("""() => {
                     return Array.from(document.querySelectorAll('a[href]')).map(a => {
                         const row = a.closest('tr, li, .row, article, div') || a;
@@ -558,7 +562,7 @@ def fetch_all_live_portals_playwright() -> list:
                 ("Tendernet", "https://www.tendernet.sk/zakazky")
             ]:
                 try:
-                    page.goto(p_url, timeout=20000, wait_until="domcontentloaded")
+                    page.goto(p_url, timeout=15000, wait_until="domcontentloaded")
                     page.wait_for_timeout(2000)
                     p_rows = page.evaluate("""() => {
                         return Array.from(document.querySelectorAll('a[href]')).map(a => {
@@ -578,7 +582,7 @@ def fetch_all_live_portals_playwright() -> list:
                 ("Prešovský kraj", "https://www.enviroportal.sk/eia/detail-zoznam?kraj=7")
             ]:
                 try:
-                    page.goto(eia_url, timeout=22000, wait_until="domcontentloaded")
+                    page.goto(eia_url, timeout=16000, wait_until="domcontentloaded")
                     page.wait_for_timeout(2000)
                     eia_rows = page.evaluate("""() => {
                         return Array.from(document.querySelectorAll('a[href*="/eia/detail/"]')).map(a => {
@@ -629,7 +633,7 @@ def fetch_fresh_crz_subcontracts() -> list:
                 f"https://www.crz.gov.sk/2171273-sk/centralny-register-zmluv/"
                 f"?art_zs2=&art_predmet={requests.utils.quote(term)}&art_ico=&art_suma_zmluva_od={min_sum}"
             )
-            resp = requests.get(url, timeout=16, headers=HEADERS, verify=False)
+            resp = requests.get(url, timeout=12, headers=HEADERS, verify=False)
             if resp.status_code != 200:
                 continue
             soup = BeautifulSoup(resp.text, "html.parser")
@@ -683,7 +687,7 @@ def enrich_detail_text(item: dict) -> str:
     if item.get("detail"):
         return item["detail"]
     try:
-        resp = requests.get(item["url"], timeout=8, headers=HEADERS, verify=False)
+        resp = requests.get(item["url"], timeout=5, headers=HEADERS, verify=False)
         if resp.status_code == 200:
             soup = BeautifulSoup(resp.text, "html.parser")
             for tag in soup(["script", "style", "nav", "footer", "header"]):
@@ -815,7 +819,7 @@ def evaluate_batch_with_gemini(client: genai.Client, verified_model: str, batch:
             err_str = str(e)
             print(f"   ⚠️ Pokus {attempt + 1}/2 ({verified_model}): {err_str[:140]}")
             if "429" in err_str:
-                time.sleep(12)
+                time.sleep(10)
             else:
                 break
 
@@ -823,7 +827,7 @@ def evaluate_batch_with_gemini(client: genai.Client, verified_model: str, batch:
 
 
 def main():
-    print("=== ŠTART HELMCORE RADAR V6.1 (OVERENÝ GEMINI + OPRAVENÉ UZÁVIERKY) ===")
+    print("=== ŠTART HELMCORE RADAR V6.2 (ANTI-FREEZE + OVERENÝ GEMINI) ===")
     cleanup_expired_tenders()
     seen_ids = load_seen_ids()
     print(f"V databáze evidovaných {len(seen_ids)} už videných záznamov.")
@@ -881,7 +885,6 @@ def main():
             item = batch[ev.index]
             known_dl = item.get("known_deadline_iso", "")
             raw_dl = known_dl or (ev.deadline_iso if re.match(r"^202\d-\d{2}-\d{2}$", ev.deadline_iso or "") else "")
-            # Ak by AI náhodou vytiahla starý dátum vyhlásenia namiesto uzávierky, opravíme ho z textu
             if raw_dl and raw_dl < today_iso:
                 _, raw_dl = extract_best_deadline(item["detail"], known_dl)
 
@@ -909,7 +912,7 @@ def main():
                 "deadline_iso": dl_iso,
                 "status": "new"
             })
-        time.sleep(4)
+        time.sleep(3)
 
     saved_ok = insert_tenders_to_supabase(new_records)
     if saved_ok and (len(new_records) > 0 or verified_model is not None):
