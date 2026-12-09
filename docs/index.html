@@ -395,7 +395,7 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px;
-      max-height: 640px;
+      max-height: 680px;
       overflow: auto;
     }
     .et-item {
@@ -412,6 +412,29 @@
       border-color: var(--gold);
       background: var(--gold-dim);
     }
+    .et-price-edit {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding: 8px 10px;
+      background: #0d0d10;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.82rem;
+    }
+    .et-price-input {
+      width: 95px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--gold-bright);
+      font-weight: 700;
+      font-size: 0.85rem;
+    }
+    .et-price-input:focus { outline: none; border-color: var(--gold); }
   </style>
 </head>
 <body>
@@ -499,6 +522,35 @@
 
     let etLeadsCache = [];
     let etSelectedId = null;
+
+    // SLOVENSKÉ NÁZVY STAVOV A KATEGÓRIÍ PRE ENERGOTAU
+    const ET_STATUS_LABELS = {
+      new: "🆕 Nový dopyt",
+      awaiting_approval: "⏳ Čaká na schválenie",
+      bot_discussing: "💬 Komunikácia s klientom",
+      quoted: "📐 Cenová ponuka odoslaná",
+      accepted: "🏆 Schválené / Obhliadka",
+      rejected: "❌ Zamietnuté",
+      closed: "🔒 Uzavreté",
+      archived: "🗄️ Archivované"
+    };
+
+    const ET_CAT_LABELS = {
+      elektro: "Elektroinštalácie",
+      bleskozvod: "Bleskozvody",
+      ftv: "Fotovoltika",
+      cctv_ezs: "Kamery a alarmy",
+      eps: "Požiarna signalizácia (EPS)",
+      vratniky: "Videovrátniky a slaboprúd"
+    };
+
+    function etStatusSk(code) {
+      return ET_STATUS_LABELS[code] || code || "Nový dopyt";
+    }
+
+    function etCatSk(code) {
+      return ET_CAT_LABELS[code] || code || "";
+    }
 
     function esc(str) {
       return String(str || "")
@@ -768,7 +820,8 @@
       const filtered = etLeadsCache.filter(l => {
         if (!q) return true;
         const hay = [
-          l.ref_code, l.category_code, l.status, l.client_name,
+          l.ref_code, l.category_code, etCatSk(l.category_code),
+          l.status, etStatusSk(l.status), l.client_name,
           l.client_email, l.client_phone, l.city, l.ai_summary, l.description
         ].join(" ").toLowerCase();
         return hay.includes(q);
@@ -785,10 +838,10 @@
           <div class="et-item ${l.id === etSelectedId ? "selected" : ""}" onclick="selectEnergotauLead('${esc(l.id)}')">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.78rem;">
               <strong style="color:var(--gold-bright);">${esc(l.ref_code)}</strong>
-              <span class="badge ${needsAction ? "badge-wait" : ""}">${needsAction ? "⏳ ČAKÁ NA SCHVÁLENIE" : esc(l.status)}</span>
+              <span class="badge ${needsAction ? "badge-wait" : ""}">${esc(etStatusSk(l.status))}</span>
             </div>
             <div style="font-size:0.92rem; font-weight:700; margin-top:4px;">
-              ${esc(l.client_name || "Klient")} • <span style="color:var(--gold);">${esc(l.category_code || "")}</span>
+              ${esc(l.client_name || "Klient")} • <span style="color:var(--gold);">${esc(etCatSk(l.category_code))}</span>
             </div>
             <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
               ${esc(l.client_email || "")} ${l.client_phone ? "• " + esc(l.client_phone) : ""} ${l.city ? "• 📍 " + esc(l.city) : ""}
@@ -827,8 +880,8 @@
       const defaultSubject = draft?.subject || `Re: [${lead.ref_code}] Odpoveď na dopyt – EnergoTau.sk`;
       const defaultBody = draft?.body_text || "";
       const priceText = (lead.est_price_min || lead.est_price_max)
-        ? `${lead.est_price_min ?? "?"} – ${lead.est_price_max ?? "?"} € bez DPH`
-        : "Neurčený";
+        ? `${(lead.est_price_min ?? 0).toLocaleString("sk-SK")} – ${(lead.est_price_max ?? 0).toLocaleString("sk-SK")} € bez DPH`
+        : "Zatiaľ neurčený";
 
       panel.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--border);">
@@ -843,18 +896,26 @@
             <div style="font-size:0.83rem; color:var(--muted); margin-top:2px;">
               Lokalita: <strong style="color:var(--text);">${esc(lead.city || "neuvedené")}</strong> •
               Objekt: <strong style="color:var(--text);">${esc(lead.object_type || "neuvedený")}</strong> •
-              Odhad AI: <strong style="color:var(--gold-bright);">${esc(priceText)}</strong>
+              Orientačný odhad: <strong style="color:var(--gold-bright);">${esc(priceText)}</strong>
             </div>
           </div>
           <select class="status-select" onchange="changeEtLeadStatus('${esc(lead.id)}', this.value)">
-            <option value="new" ${lead.status === "new" ? "selected" : ""}>new</option>
-            <option value="awaiting_approval" ${lead.status === "awaiting_approval" ? "selected" : ""}>awaiting_approval</option>
-            <option value="bot_discussing" ${lead.status === "bot_discussing" ? "selected" : ""}>bot_discussing</option>
-            <option value="quoted" ${lead.status === "quoted" ? "selected" : ""}>quoted</option>
-            <option value="accepted" ${lead.status === "accepted" ? "selected" : ""}>accepted</option>
-            <option value="rejected" ${lead.status === "rejected" ? "selected" : ""}>rejected</option>
-            <option value="closed" ${lead.status === "closed" ? "selected" : ""}>closed</option>
+            <option value="new" ${lead.status === "new" ? "selected" : ""}>🆕 Nový dopyt</option>
+            <option value="awaiting_approval" ${lead.status === "awaiting_approval" ? "selected" : ""}>⏳ Čaká na schválenie</option>
+            <option value="bot_discussing" ${lead.status === "bot_discussing" ? "selected" : ""}>💬 Komunikácia s klientom</option>
+            <option value="quoted" ${lead.status === "quoted" ? "selected" : ""}>📐 Cenová ponuka odoslaná</option>
+            <option value="accepted" ${lead.status === "accepted" ? "selected" : ""}>🏆 Schválené / Obhliadka</option>
+            <option value="rejected" ${lead.status === "rejected" ? "selected" : ""}>❌ Zamietnuté</option>
+            <option value="closed" ${lead.status === "closed" ? "selected" : ""}>🔒 Uzavreté</option>
           </select>
+        </div>
+
+        <div class="et-price-edit">
+          <span style="color:var(--muted);">Upraviť odhad (€ bez DPH):</span>
+          <input type="number" id="et-min-${esc(lead.id)}" class="et-price-input" placeholder="Od (€)" value="${lead.est_price_min ?? ""}" />
+          <span>–</span>
+          <input type="number" id="et-max-${esc(lead.id)}" class="et-price-input" placeholder="Do (€)" value="${lead.est_price_max ?? ""}" />
+          <button type="button" class="btn-save-note" onclick="saveEtPrice('${esc(lead.id)}', this)">Uložiť odhad</button>
         </div>
 
         ${lead.ai_summary ? `<div style="font-size:0.84rem; background:var(--gold-dim); border:1px solid rgba(212,175,55,0.35); color:var(--gold-bright); padding:8px 10px; border-radius:8px; margin-bottom:10px;"><strong>AI Zhrnutie:</strong> ${esc(lead.ai_summary)}</div>` : ""}
@@ -881,7 +942,7 @@
           </label>
           <input id="et-reply-subject" type="text" class="input-field" style="margin-bottom:8px; padding:9px 11px;" value="${esc(defaultSubject)}" />
           <label style="display:block; font-size:0.8rem; color:var(--muted); margin-bottom:4px;">
-            Text e-mailu klientovi (môžeš upraviť pred odoslaním)
+            Text e-mailu klientovi (môžeš ľubovoľne upraviť pred odoslaním)
           </label>
           <textarea id="et-reply-body" class="input-field" rows="6" style="resize:vertical; padding:9px 11px;">${esc(defaultBody)}</textarea>
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -892,6 +953,32 @@
           </div>
         </div>
       `;
+    }
+
+    async function saveEtPrice(leadId, btn) {
+      const minVal = document.getElementById("et-min-" + leadId)?.value.trim();
+      const maxVal = document.getElementById("et-max-" + leadId)?.value.trim();
+      const est_price_min = minVal === "" ? null : Math.round(Number(minVal));
+      const est_price_max = maxVal === "" ? null : Math.round(Number(maxVal));
+
+      btn.textContent = "Ukladám...";
+      const { error } = await sb
+        .from("et_leads")
+        .update({ est_price_min, est_price_max, updated_at: new Date().toISOString() })
+        .eq("id", leadId);
+
+      if (error) {
+        alert("Chyba uloženia odhadu: " + error.message);
+        btn.textContent = "Uložiť odhad";
+        return;
+      }
+      const item = etLeadsCache.find(x => x.id === leadId);
+      if (item) {
+        item.est_price_min = est_price_min;
+        item.est_price_max = est_price_max;
+      }
+      btn.textContent = "✓ Uložené";
+      setTimeout(() => selectEnergotauLead(leadId), 700);
     }
 
     async function changeEtLeadStatus(leadId, newStatus) {
