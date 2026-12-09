@@ -78,6 +78,7 @@
       background: #0d0d10;
       color: var(--text);
       font-size: 0.95rem;
+      font-family: inherit;
     }
     .input-field:focus {
       outline: none;
@@ -95,6 +96,7 @@
       cursor: pointer;
     }
     .btn-gold:hover { opacity: 0.93; }
+    .btn-gold:disabled { opacity: 0.55; cursor: not-allowed; }
     #auth-msg {
       margin-top: 12px;
       font-size: 0.85rem;
@@ -267,6 +269,11 @@
       color: var(--blue);
       border: 1px solid rgba(56, 189, 248, 0.4);
     }
+    .badge-wait {
+      background: rgba(212, 175, 55, 0.22);
+      color: var(--gold-bright);
+      border: 1px solid var(--gold);
+    }
     .tender-title {
       font-size: 1.05rem;
       font-weight: 700;
@@ -373,6 +380,38 @@
       border: 1px dashed var(--border);
       border-radius: 12px;
     }
+
+    /* ENERGOTAU PANEL */
+    .et-grid {
+      display: grid;
+      grid-template-columns: 0.95fr 1.25fr;
+      gap: 14px;
+    }
+    @media (max-width: 860px) {
+      .et-grid { grid-template-columns: 1fr; }
+    }
+    .et-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      max-height: 640px;
+      overflow: auto;
+    }
+    .et-item {
+      padding: 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #0d0d10;
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .et-item:hover { border-color: var(--gold); }
+    .et-item.selected {
+      border-color: var(--gold);
+      background: var(--gold-dim);
+    }
   </style>
 </head>
 <body>
@@ -403,7 +442,7 @@
         </div>
       </div>
       <div class="top-actions">
-        <button class="btn-outline" onclick="loadTenders()">↻ Obnoviť</button>
+        <button class="btn-outline" onclick="refreshCurrentView()">↻ Obnoviť</button>
         <button class="btn-outline" onclick="logout()">Odhlásiť</button>
       </div>
     </header>
@@ -413,6 +452,7 @@
       <div class="kpi-card"><div class="kpi-val" id="kpi-b2b">0</div><div class="kpi-lbl">Subdodávky B2B / EIA</div></div>
       <div class="kpi-card"><div class="kpi-val" id="kpi-work">0</div><div class="kpi-lbl">Obhliadka / Naceňujem</div></div>
       <div class="kpi-card"><div class="kpi-val" id="kpi-sub">0</div><div class="kpi-lbl">Podané / Vyhraté</div></div>
+      <div class="kpi-card"><div class="kpi-val" id="kpi-et">0</div><div class="kpi-lbl">EnergoTau na schválenie</div></div>
     </section>
 
     <section class="controls">
@@ -423,21 +463,42 @@
         <button class="tab-btn" data-filter="working">Rozpracované</button>
         <button class="tab-btn" data-filter="submitted">Podané / Vyhraté</button>
         <button class="tab-btn" data-filter="ignored">Ignorované</button>
+        <button class="tab-btn" data-filter="energotau">⚡ EnergoTau</button>
       </div>
-      <input type="search" id="search-box" class="search-input" placeholder="Hľadať mesto, rozvádzač, EPS, firmu..." />
+      <input type="search" id="search-box" class="search-input" placeholder="Hľadať mesto, rozvádzač, EPS, firmu, klienta..." />
     </section>
 
     <main id="tender-container" class="tender-list"></main>
+
+    <!-- ZÁLOŽKA ENERGOTAU -->
+    <section id="energotau-container" style="display:none;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap;">
+        <span style="font-size:0.85rem; color:var(--muted);">Dopyty a AI koncepty odpovedí z portálu <strong>EnergoTau.sk</strong> (<code>ponuky@energotau.sk</code>)</span>
+        <button type="button" class="btn-outline" onclick="loadEnergotauLeads(true)">↻ Načítať dopyty</button>
+      </div>
+      <div class="et-grid">
+        <div id="et-leads-list" class="et-panel">
+          Načítavam dopyty...
+        </div>
+        <div id="et-detail-panel" class="et-panel">
+          Vyberte dopyt zo zoznamu vľavo.
+        </div>
+      </div>
+    </section>
   </div>
 
   <script>
     // === KONFIGURÁCIA SUPABASE ===
     const SUPABASE_URL = "https://jjelnisgvhvrpmjwrkvg.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_0icBVPmygHxCt7MZLvZMWQ_vxXLVtxT";
+    const ENERGOTAU_BOT_URL = "https://jjelnisgvhvrpmjwrkvg.supabase.co/functions/v1/energotau-bot";
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     let allTenders = [];
     let currentFilter = "active";
+
+    let etLeadsCache = [];
+    let etSelectedId = null;
 
     function esc(str) {
       return String(str || "")
@@ -465,12 +526,22 @@
       return `o ${diffDays} dní (${esc(textFallback)})`;
     }
 
+    function refreshCurrentView() {
+      if (currentFilter === "energotau") {
+        loadEnergotauLeads(true);
+      } else {
+        loadTenders();
+        refreshEtKpiCount();
+      }
+    }
+
     async function checkSession() {
       const { data: { session } } = await sb.auth.getSession();
       if (session) {
         document.getElementById("auth-screen").style.display = "none";
         document.getElementById("app-screen").style.display = "block";
         loadTenders();
+        refreshEtKpiCount();
       } else {
         document.getElementById("auth-screen").style.display = "flex";
         document.getElementById("app-screen").style.display = "none";
@@ -497,6 +568,15 @@
       checkSession();
     }
 
+    async function refreshEtKpiCount() {
+      const { data } = await sb
+        .from("et_leads")
+        .select("id, status")
+        .in("status", ["awaiting_approval", "new"]);
+      const el = document.getElementById("kpi-et");
+      if (el) el.textContent = (data || []).length;
+    }
+
     async function loadTenders() {
       document.getElementById("last-sync").textContent = "Aktualizujem zo Supabase...";
       const { data, error } = await sb
@@ -512,7 +592,9 @@
 
       allTenders = data || [];
       updateKPIs();
-      renderList();
+      if (currentFilter !== "energotau") {
+        renderList();
+      }
       document.getElementById("last-sync").textContent =
         `Načítaných ${allTenders.length} príležitostí • Východné Slovensko`;
     }
@@ -645,16 +727,268 @@
       }
     }
 
+    // === ENERGOTAU LOGIKA ===
+    async function loadEnergotauLeads(keepSelection = false) {
+      const listEl = document.getElementById("et-leads-list");
+      listEl.innerHTML = `<div style="color:var(--muted); font-size:0.86rem;">Načítavam dopyty zo Supabase...</div>`;
+
+      const { data, error } = await sb
+        .from("et_leads")
+        .select("*")
+        .order("updated_at", { ascending: false })
+        .limit(100);
+
+      if (error) {
+        listEl.innerHTML = `<div style="color:var(--red); font-size:0.86rem;">Chyba načítania: ${esc(error.message)}</div>`;
+        return;
+      }
+
+      etLeadsCache = data || [];
+      const waitingCount = etLeadsCache.filter(x => x.status === "awaiting_approval" || x.status === "new").length;
+      const kpiEl = document.getElementById("kpi-et");
+      if (kpiEl) kpiEl.textContent = waitingCount;
+
+      renderEnergotauLeadsList();
+
+      if (etLeadsCache.length) {
+        const targetId = (keepSelection && etSelectedId && etLeadsCache.some(x => x.id === etSelectedId))
+          ? etSelectedId
+          : etLeadsCache[0].id;
+        selectEnergotauLead(targetId);
+      } else {
+        document.getElementById("et-detail-panel").innerHTML =
+          `<div style="color:var(--muted); font-size:0.86rem;">Zatiaľ žiadne dopyty v tabuľke et_leads.</div>`;
+      }
+    }
+
+    function renderEnergotauLeadsList() {
+      const listEl = document.getElementById("et-leads-list");
+      const q = document.getElementById("search-box").value.trim().toLowerCase();
+
+      const filtered = etLeadsCache.filter(l => {
+        if (!q) return true;
+        const hay = [
+          l.ref_code, l.category_code, l.status, l.client_name,
+          l.client_email, l.client_phone, l.city, l.ai_summary, l.description
+        ].join(" ").toLowerCase();
+        return hay.includes(q);
+      });
+
+      if (!filtered.length) {
+        listEl.innerHTML = `<div style="color:var(--muted); font-size:0.86rem;">Žiadne zodpovedajúce dopyty.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(l => {
+        const needsAction = l.status === "awaiting_approval";
+        return `
+          <div class="et-item ${l.id === etSelectedId ? "selected" : ""}" onclick="selectEnergotauLead('${esc(l.id)}')">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.78rem;">
+              <strong style="color:var(--gold-bright);">${esc(l.ref_code)}</strong>
+              <span class="badge ${needsAction ? "badge-wait" : ""}">${needsAction ? "⏳ ČAKÁ NA SCHVÁLENIE" : esc(l.status)}</span>
+            </div>
+            <div style="font-size:0.92rem; font-weight:700; margin-top:4px;">
+              ${esc(l.client_name || "Klient")} • <span style="color:var(--gold);">${esc(l.category_code || "")}</span>
+            </div>
+            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">
+              ${esc(l.client_email || "")} ${l.client_phone ? "• " + esc(l.client_phone) : ""} ${l.city ? "• 📍 " + esc(l.city) : ""}
+            </div>
+            <div style="font-size:0.82rem; color:#d4d4d8; margin-top:5px;">
+              ${esc((l.ai_summary || l.description || "").slice(0, 150))}
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function selectEnergotauLead(leadId) {
+      etSelectedId = leadId;
+      renderEnergotauLeadsList();
+
+      const panel = document.getElementById("et-detail-panel");
+      const lead = etLeadsCache.find(x => x.id === leadId);
+      if (!lead) return;
+
+      panel.innerHTML = `<div style="color:var(--muted); font-size:0.86rem;">Načítavam konverzáciu...</div>`;
+
+      const { data: msgs, error } = await sb
+        .from("et_messages")
+        .select("*")
+        .eq("lead_id", leadId)
+        .order("created_at", { ascending: true });
+
+      if (error) {
+        panel.innerHTML = `<div style="color:var(--red); font-size:0.86rem;">Chyba načítania správ: ${esc(error.message)}</div>`;
+        return;
+      }
+
+      const list = msgs || [];
+      const draft = [...list].reverse().find(m => m.direction === "outbound_draft");
+      const defaultSubject = draft?.subject || `Re: [${lead.ref_code}] Odpoveď na dopyt – EnergoTau.sk`;
+      const defaultBody = draft?.body_text || "";
+      const priceText = (lead.est_price_min || lead.est_price_max)
+        ? `${lead.est_price_min ?? "?"} – ${lead.est_price_max ?? "?"} € bez DPH`
+        : "Neurčený";
+
+      panel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--border);">
+          <div>
+            <div style="font-size:1.02rem; font-weight:800; color:var(--gold);">
+              ${esc(lead.ref_code)} ${lead.client_accepted_budget ? "🔥 SÚHLAS S CENOU / OBHLIADKA" : ""}
+            </div>
+            <div style="font-size:0.83rem; color:var(--muted); margin-top:2px;">
+              Klient: <strong style="color:var(--text);">${esc(lead.client_name || "")}</strong> (${esc(lead.client_email || "")})
+              ${lead.client_phone ? ` • Tel: <strong style="color:var(--text);">${esc(lead.client_phone)}</strong>` : ""}
+            </div>
+            <div style="font-size:0.83rem; color:var(--muted); margin-top:2px;">
+              Lokalita: <strong style="color:var(--text);">${esc(lead.city || "neuvedené")}</strong> •
+              Objekt: <strong style="color:var(--text);">${esc(lead.object_type || "neuvedený")}</strong> •
+              Odhad AI: <strong style="color:var(--gold-bright);">${esc(priceText)}</strong>
+            </div>
+          </div>
+          <select class="status-select" onchange="changeEtLeadStatus('${esc(lead.id)}', this.value)">
+            <option value="new" ${lead.status === "new" ? "selected" : ""}>new</option>
+            <option value="awaiting_approval" ${lead.status === "awaiting_approval" ? "selected" : ""}>awaiting_approval</option>
+            <option value="bot_discussing" ${lead.status === "bot_discussing" ? "selected" : ""}>bot_discussing</option>
+            <option value="quoted" ${lead.status === "quoted" ? "selected" : ""}>quoted</option>
+            <option value="accepted" ${lead.status === "accepted" ? "selected" : ""}>accepted</option>
+            <option value="rejected" ${lead.status === "rejected" ? "selected" : ""}>rejected</option>
+            <option value="closed" ${lead.status === "closed" ? "selected" : ""}>closed</option>
+          </select>
+        </div>
+
+        ${lead.ai_summary ? `<div style="font-size:0.84rem; background:var(--gold-dim); border:1px solid rgba(212,175,55,0.35); color:var(--gold-bright); padding:8px 10px; border-radius:8px; margin-bottom:10px;"><strong>AI Zhrnutie:</strong> ${esc(lead.ai_summary)}</div>` : ""}
+
+        <div style="max-height:230px; overflow:auto; margin-bottom:12px; padding:10px; background:#0d0d10; border:1px solid var(--border); border-radius:8px;">
+          ${list.map(m => {
+            const isDraft = m.direction === "outbound_draft";
+            const isClient = m.sender_type === "client";
+            const label = isClient ? "📥 KLIENT" : (isDraft ? "📝 AI KONCEPT (NEODOSLANÉ)" : "📤 ODOSLANÉ");
+            return `
+              <div style="margin-bottom:10px; padding-bottom:8px; border-bottom:1px dashed var(--border);">
+                <div style="font-size:0.76rem; color:${isDraft ? "var(--gold-bright)" : (isClient ? "var(--blue)" : "#86efac")}; font-weight:700;">
+                  ${label} • ${esc(m.subject || "")}
+                </div>
+                <div style="font-size:0.85rem; white-space:pre-wrap; margin-top:4px; color:#e4e4e7;">${esc(m.body_text || "")}</div>
+              </div>
+            `;
+          }).join("") || `<div style="font-size:0.84rem; color:var(--muted);">Zatiaľ žiadne správy v konverzácii.</div>`}
+        </div>
+
+        <div>
+          <label style="display:block; font-size:0.8rem; color:var(--muted); margin-bottom:4px;">
+            ${draft ? "Predmet konceptu na schválenie" : "Predmet novej odpovede"}
+          </label>
+          <input id="et-reply-subject" type="text" class="input-field" style="margin-bottom:8px; padding:9px 11px;" value="${esc(defaultSubject)}" />
+          <label style="display:block; font-size:0.8rem; color:var(--muted); margin-bottom:4px;">
+            Text e-mailu klientovi (môžeš upraviť pred odoslaním)
+          </label>
+          <textarea id="et-reply-body" class="input-field" rows="6" style="resize:vertical; padding:9px 11px;">${esc(defaultBody)}</textarea>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn-gold" style="width:auto; padding:10px 18px;" onclick="approveAndSendEnergotau('${esc(lead.id)}', '${esc(draft?.id || "")}', this)">
+              ✉️ Schváliť a odoslať cez Resend
+            </button>
+            <span id="et-send-msg" style="font-size:0.84rem;"></span>
+          </div>
+        </div>
+      `;
+    }
+
+    async function changeEtLeadStatus(leadId, newStatus) {
+      const { error } = await sb
+        .from("et_leads")
+        .update({ status: newStatus, updated_at: new Date().toISOString() })
+        .eq("id", leadId);
+
+      if (error) {
+        alert("Chyba zmeny stavu: " + error.message);
+        return;
+      }
+      const item = etLeadsCache.find(x => x.id === leadId);
+      if (item) item.status = newStatus;
+      renderEnergotauLeadsList();
+      refreshEtKpiCount();
+    }
+
+    async function approveAndSendEnergotau(leadId, draftId, btn) {
+      const statusEl = document.getElementById("et-send-msg");
+      const subject = document.getElementById("et-reply-subject").value.trim();
+      const bodyText = document.getElementById("et-reply-body").value.trim();
+
+      if (!bodyText) {
+        statusEl.style.color = "var(--red)";
+        statusEl.textContent = "Text odpovede nemôže byť prázdny.";
+        return;
+      }
+
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session?.access_token) {
+        statusEl.style.color = "var(--red)";
+        statusEl.textContent = "Chýba prihlásenie.";
+        return;
+      }
+
+      btn.disabled = true;
+      statusEl.style.color = "var(--muted)";
+      statusEl.textContent = "Odosielam cez Resend...";
+
+      try {
+        const res = await fetch(ENERGOTAU_BOT_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${session.access_token}`
+          },
+          body: JSON.stringify({
+            action: "approve_and_send",
+            lead_id: leadId,
+            message_id: draftId || null,
+            subject,
+            body_text: bodyText,
+            next_status: "bot_discussing"
+          })
+        });
+        const out = await res.json();
+        if (!res.ok || !out.ok) {
+          throw new Error(out.error || "Nepodarilo sa odoslať e-mail.");
+        }
+        statusEl.style.color = "#86efac";
+        statusEl.textContent = "✓ E-mail bol odoslaný klientovi.";
+        await loadEnergotauLeads(true);
+      } catch (err) {
+        statusEl.style.color = "var(--red)";
+        statusEl.textContent = "Chyba: " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // === PREPÍNANIE ZÁLOŽIEK A VYHĽADÁVANIE ===
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         currentFilter = btn.dataset.filter;
-        renderList();
+
+        const isEt = currentFilter === "energotau";
+        document.getElementById("tender-container").style.display = isEt ? "none" : "flex";
+        document.getElementById("energotau-container").style.display = isEt ? "block" : "none";
+
+        if (isEt) {
+          loadEnergotauLeads(true);
+        } else {
+          renderList();
+        }
       });
     });
 
-    document.getElementById("search-box").addEventListener("input", renderList);
+    document.getElementById("search-box").addEventListener("input", () => {
+      if (currentFilter === "energotau") {
+        renderEnergotauLeadsList();
+      } else {
+        renderList();
+      }
+    });
 
     checkSession();
   </script>
